@@ -1,11 +1,11 @@
 # NightyScript — Extended Developer Documentation
- 
+
 > Built from the complete official docs at [docs.nighty.one](https://docs.nighty.one) and [github.com/aboveproof/nighty-docs](https://github.com/aboveproof/nighty-docs), extended with deeper explanations, new patterns, caveats discovered through analysis, and practical examples beyond what the originals cover.
- 
+
 ---
- 
+
 ## Table of Contents
- 
+
 1. [What Is NightyScript?](#1-what-is-nightyscript)
 2. [Architecture Overview](#2-architecture-overview)
 3. [Script Structure & Boilerplate](#3-script-structure--boilerplate)
@@ -21,21 +21,30 @@
 13. [Webhook Integration](#13-webhook-integration)
 14. [What Works vs What Doesn't](#14-what-works-vs-what-doesnt)
 15. [Full Script Examples](#15-full-script-examples)
+16. [Undocumented Built-in Globals (Discovered from Real Scripts)](#16-undocumented-built-in-globals-discovered-from-real-scripts)
+17. [Discord API Direct Calls (bot.http.request)](#17-discord-api-direct-calls-bothttprequest)
+18. [Guild & Member Operations](#18-guild--member-operations)
+19. [Advanced UI Patterns](#19-advanced-ui-patterns)
+20. [Message Utilities](#20-message-utilities)
+21. [Config & File Path Patterns](#21-config--file-path-patterns)
+22. [Real Script Patterns — Quick Reference](#22-real-script-patterns--quick-reference)
+23. [Additional Events](#23-additional-events)
+24. [Slash Command Framework — nighty-slash-api](#24-slash-command-framework--nighty-slash-api)
 ---
- 
+
 ## 1. What Is NightyScript?
- 
+
 NightyScript is Nighty's Python scripting layer built on top of a **modified `discord.py-self`** library. The key distinction from a regular Discord bot:
- 
+
 - Runs under a **user account token**, not a bot token.
 - Has access to features normal bots don't (reading messages without intents, reacting to others' messages naturally, seeing deleted messages via cache, etc.).
 - Is limited by Discord's user-client API — no scanning all servers, no global member caches.
 > **Important**: Nighty itself manages the Discord WebSocket connection. Your script only defines commands and listeners. Never try to reconnect, restart the bot, or manage the event loop yourself.
- 
+
 ---
- 
+
 ## 2. Architecture Overview
- 
+
 ```
 Nighty App (Electron)
 │
@@ -58,20 +67,20 @@ Nighty App (Electron)
 └── UI Layer (React)
     └── Custom Tabs rendered via Tab + UI API
 ```
- 
+
 Everything you need from `discord` or `nighty` is **injected into the global scope**. You don't import them. Attempting to import them is explicitly prohibited and will crash your script.
- 
+
 ---
- 
+
 ## 3. Script Structure & Boilerplate
- 
+
 Every script follows this exact pattern:
- 
+
 ```python
 from pathlib import Path
 import json
 import asyncio
- 
+
 @nightyScript(
     name="My Script",
     author="yourname",
@@ -83,25 +92,25 @@ def my_script():
     MY SCRIPT
     ---------
     What it does and why.
- 
+
     COMMANDS:
     <p>mycommand <arg>       - Does the main thing
     <p>mycommand list        - Lists stored items
     <p>mycommand help        - Shows this help
- 
+
     SETUP:
     - No external dependencies required.
- 
+
     NOTES:
     - <p> is replaced with the user's configured prefix at runtime.
     """
- 
+
     # === CONSTANTS ===
     SCRIPT_NAME = "MyScript"
     BASE_DIR = Path(getScriptsPath()) / "json"
     DATA_FILE = BASE_DIR / "my_script.json"
     BASE_DIR.mkdir(parents=True, exist_ok=True)
- 
+
     # === HELPERS ===
     def load():
         try:
@@ -109,40 +118,40 @@ def my_script():
                 return json.load(f)
         except (FileNotFoundError, json.JSONDecodeError):
             return {}
- 
+
     def save(data):
         with open(DATA_FILE, "w") as f:
             json.dump(data, f, indent=2)
- 
+
     # === COMMANDS ===
     @bot.command(name="mycommand", description="Does the main thing.")
     async def mycommand(ctx, *, args: str = ""):
         await ctx.message.delete()
         # ... your logic ...
         await ctx.send("Done.")
- 
+
     # === LISTENERS ===
     @bot.listen("on_message")
     async def on_msg(message):
         if message.author.id == bot.user.id:
             return
         # ... your logic ...
- 
+
 # THIS IS REQUIRED — never forget it
 my_script()
 ```
- 
+
 ### Critical Rules
- 
+
 - The function decorated by `@nightyScript` **must be called** at the end (`my_script()`). Without this, nothing registers.
 - All commands and listeners must be **defined inside** the main function body.
 - The `<p>` in `usage` is not literal — Nighty substitutes the user's prefix at runtime.
 ---
- 
+
 ## 4. Imports — What Works, What Doesn't
- 
+
 ### ✅ Allowed
- 
+
 ```python
 import json
 import asyncio
@@ -155,9 +164,9 @@ import requests       # synchronous — must use run_in_thread
 from pathlib import Path
 from datetime import datetime
 ```
- 
+
 ### ❌ Prohibited (will crash script)
- 
+
 ```python
 import discord                    # DO NOT
 import nighty                     # DO NOT
@@ -168,13 +177,13 @@ import matplotlib                 # DO NOT (and most non-stdlib packages)
 import numpy                      # DO NOT
 import pydub                      # DO NOT
 ```
- 
+
 ### Why?
- 
+
 NightyScript injects these into the global namespace before your script runs. Re-importing them causes conflicts. The engine provides `discord.File`, `discord.http.Route`, and other discord objects **without you needing to import anything**.
- 
+
 ### External packages that ARE allowed (community-confirmed)
- 
+
 ```python
 import aiohttp          # async HTTP (built-in to Nighty's env)
 import requests         # sync HTTP (wrap with run_in_thread)
@@ -182,55 +191,55 @@ from bs4 import BeautifulSoup   # web scraping
 import pandas           # data manipulation (for data scripts)
 import selenium         # browser automation (for advanced scripts)
 ```
- 
+
 > All external dependencies **must be documented** in your script's docstring with install instructions.
- 
+
 ---
- 
+
 ## 5. Configuration & Persistent Storage
- 
+
 ### 5.1 Simple Key-Value Config
- 
+
 Best for: booleans, single strings, numbers, user preferences.
- 
+
 ```python
 # Read with a default
 api_key = getConfigData().get("myscript_api_key", "")
 debug   = getConfigData().get("myscript_debug", False)
- 
+
 # Write
 updateConfigData("myscript_api_key", "abc123")
 updateConfigData("myscript_debug", True)
 ```
- 
+
 **Namespace your keys** — always prefix with your script name to avoid collisions with other scripts:
 - ✅ `"myscript_webhook_url"`
 - ❌ `"webhook_url"` (collides with other scripts)
 ### 5.2 JSON Storage
- 
+
 Best for: lists of IDs, complex objects, history logs.
- 
+
 ```python
 from pathlib import Path
 import json
- 
+
 BASE_DIR = Path(getScriptsPath()) / "json"
 DATA_FILE = BASE_DIR / "myscript_data.json"
 BASE_DIR.mkdir(parents=True, exist_ok=True)
- 
+
 DEFAULT_DATA = {
     "items": [],
     "blocked_users": [],
     "settings": {}
 }
- 
+
 def load_data() -> dict:
     try:
         with open(DATA_FILE) as f:
             return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         return DEFAULT_DATA.copy()
- 
+
 def save_data(data: dict) -> bool:
     try:
         with open(DATA_FILE, "w") as f:
@@ -239,14 +248,14 @@ def save_data(data: dict) -> bool:
     except IOError as e:
         print(f"[MyScript] Save error: {e}", type_="ERROR")
         return False
- 
+
 # Initialize on first run
 if not DATA_FILE.exists():
     save_data(DEFAULT_DATA)
 ```
- 
+
 ### 5.3 Config vs JSON — Decision Guide
- 
+
 | Use Case | Use |
 |---|---|
 | API key, webhook URL | `getConfigData` |
@@ -255,13 +264,13 @@ if not DATA_FILE.exists():
 | Message history log | JSON file |
 | Script statistics/counters | JSON file |
 | Complex nested objects | JSON file |
- 
+
 ---
- 
+
 ## 6. Commands (@bot.command)
- 
+
 ### 6.1 Basic Command
- 
+
 ```python
 @bot.command(
     name="ping",
@@ -273,29 +282,29 @@ async def ping(ctx, *, args: str = ""):
     latency = round(bot.latency * 1000)
     await ctx.send(f"Pong! `{latency}ms`")
 ```
- 
+
 ### 6.2 Argument Parsing Patterns
- 
+
 ```python
 @bot.command(name="calc")
 async def calc(ctx, *, args: str = ""):
     await ctx.message.delete()
- 
+
     if not args:
         await ctx.send("Usage: `<p>calc <expression>`")
         return
- 
+
     # Simple split
     parts = args.strip().split()
     first = parts[0] if parts else ""
- 
+
     # Flag detection
     silent = "--silent" in parts or "-s" in parts
     verbose = "--verbose" in parts or "-v" in parts
- 
+
     # Remove flags from parts
     clean_parts = [p for p in parts if not p.startswith("-")]
- 
+
     # Regex parsing (for structured input)
     import re
     match = re.match(r"(\d+)\s*([\+\-\*\/])\s*(\d+)", args)
@@ -306,18 +315,18 @@ async def calc(ctx, *, args: str = ""):
     else:
         await ctx.send("Invalid expression.")
 ```
- 
+
 ### 6.3 Subcommand Pattern
- 
+
 ```python
 @bot.command(name="watch", description="Manage watch list.")
 async def watch(ctx, *, args: str = ""):
     await ctx.message.delete()
- 
+
     parts = args.strip().split(maxsplit=1)
     sub = parts[0].lower() if parts else "help"
     rest = parts[1] if len(parts) > 1 else ""
- 
+
     if sub == "add":
         await _watch_add(ctx, rest)
     elif sub == "remove":
@@ -331,7 +340,7 @@ async def watch(ctx, *, args: str = ""):
             "`<p>watch remove <user_id>` — Remove user\n"
             "`<p>watch list` — Show list"
         )
- 
+
 async def _watch_add(ctx, user_id: str):
     data = load_data()
     if user_id not in data["items"]:
@@ -340,7 +349,7 @@ async def _watch_add(ctx, user_id: str):
         await ctx.send(f"Added `{user_id}`.")
     else:
         await ctx.send("Already in list.")
- 
+
 async def _watch_remove(ctx, user_id: str):
     data = load_data()
     if user_id in data["items"]:
@@ -349,7 +358,7 @@ async def _watch_remove(ctx, user_id: str):
         await ctx.send(f"Removed `{user_id}`.")
     else:
         await ctx.send("Not in list.")
- 
+
 async def _watch_list(ctx):
     data = load_data()
     items = data.get("items", [])
@@ -358,11 +367,11 @@ async def _watch_list(ctx):
     else:
         await ctx.send("List is empty.")
 ```
- 
+
 ### 6.4 Status Messages
- 
+
 For long operations, use a temporary status message:
- 
+
 ```python
 @bot.command(name="fetch")
 async def fetch_cmd(ctx, *, url: str = ""):
@@ -374,13 +383,13 @@ async def fetch_cmd(ctx, *, url: str = ""):
     except Exception as e:
         await msg.edit(content=f"❌ Error: {e}")
 ```
- 
+
 ---
- 
+
 ## 7. Event Listeners (@bot.listen)
- 
+
 ### 7.1 Available Events
- 
+
 | Event | Parameters | Notes |
 |---|---|---|
 | `on_message` | `message` | Fires on every visible message |
@@ -390,9 +399,9 @@ async def fetch_cmd(ctx, *, url: str = ""):
 | `on_voice_state_update` | `member, before, after` | |
 | `on_member_join` | `member` | Fires in guilds only |
 | `on_member_remove` | `member` | |
- 
+
 ### 7.2 The Self-Check (Always Required)
- 
+
 ```python
 @bot.listen("on_message")
 async def handler(message):
@@ -401,23 +410,23 @@ async def handler(message):
     if message.author.bot:
         return   # Optional: ignore other bots
 ```
- 
+
 ### 7.3 Filtering Pattern
- 
+
 ```python
 @bot.listen("on_message")
 async def keyword_watcher(message):
     if message.author.id == bot.user.id:
         return
- 
+
     data = load_data()
     allowed_guilds = data.get("allowed_guilds", [])
     keywords = data.get("keywords", [])
- 
+
     # Guild filter (empty list = all guilds allowed)
     if allowed_guilds and str(getattr(message.guild, "id", "")) not in allowed_guilds:
         return
- 
+
     content_lower = message.content.lower()
     for kw in keywords:
         if kw.lower() in content_lower:
@@ -428,9 +437,9 @@ async def keyword_watcher(message):
             )
             break
 ```
- 
+
 ### 7.4 Message Edit Logger
- 
+
 ```python
 @bot.listen("on_message_edit")
 async def edit_logger(before, after):
@@ -438,11 +447,11 @@ async def edit_logger(before, after):
         return
     if before.content == after.content:
         return  # Embed updates trigger this too — skip content-identical edits
- 
+
     log_channel = getConfigData().get("myscript_log_channel")
     if not log_channel:
         return
- 
+
     await forwardEmbedMethod(
         channel_id=log_channel,
         title="Message Edited",
@@ -454,20 +463,20 @@ async def edit_logger(before, after):
         )
     )
 ```
- 
+
 ---
- 
+
 ## 8. Message Sending
- 
+
 ### 8.1 ctx.send — Basic Text
- 
+
 ```python
 await ctx.send("Hello world")
 await ctx.send("Silent message", silent=True)  # No notification ping
 ```
- 
+
 ### 8.2 forwardEmbedMethod — Rich Embeds
- 
+
 ```python
 await forwardEmbedMethod(
     channel_id=ctx.channel.id,   # Required — target channel ID
@@ -476,7 +485,7 @@ await forwardEmbedMethod(
     image="https://example.com/img.png"  # Optional
 )
 ```
- 
+
 **Supported markdown in `content`:**
 - `# Heading`, `## Heading`
 - `**bold**`, `*italic*`, `__underline__`, `~~strikethrough~~`
@@ -487,9 +496,9 @@ await forwardEmbedMethod(
 **NOT supported in forwardEmbedMethod:**
 - `thumbnail`, `color`, `footer`, `fields`, `description` — these will throw "unexpected keyword argument"
 ### 8.3 Private Mode — Critical Gotcha
- 
+
 If the user has **private mode** enabled, `forwardEmbedMethod` may be blocked. Wrap sends like this:
- 
+
 ```python
 previous_private = getConfigData().get("private")
 updateConfigData("private", False)
@@ -500,46 +509,48 @@ except Exception as e:
 finally:
     updateConfigData("private", previous_private)
 ```
- 
+
 ### 8.4 Sending Files
- 
+
 ```python
 import io
- 
+
 # From bytes
 file_bytes = b"Hello file content"
 file = discord.File(io.BytesIO(file_bytes), filename="output.txt")
 await ctx.send(file=file)
- 
+
 # From disk
 file = discord.File("path/to/file.png", filename="image.png")
 await ctx.send(file=file)
 ```
- 
+
 ### 8.5 Stickers
- 
+
 ```python
 STICKER_ID = 749054660769218631
 sticker = bot.get_sticker(STICKER_ID) or await bot.fetch_sticker(STICKER_ID)
 await ctx.send(stickers=[sticker])
 ```
- 
+
 ### 8.6 Custom Emojis
- 
+
 ```python
 EMOJI_ID = 123456789012345678
 emoji = bot.get_emoji(EMOJI_ID)
 await ctx.send(str(emoji) if emoji else f"<:emoji:{EMOJI_ID}>")
 ```
- 
+
 ---
- 
+
 ## 9. Slash Command Automation (exec_slash)
- 
+
 This is one of NightyScript's most powerful features. It lets you programmatically trigger slash commands from other bots.
- 
+
+> **See also**: [Section 24](#24-slash-command-framework--nighty-slash-api) covers `nighty-slash-api`, a separate library for **creating your own** real slash commands (as opposed to `exec_slash`, which **invokes existing** slash commands belonging to other bots). Don't confuse the two — this section is about calling someone else's `/play`, section 24 is about registering your own `/ping`.
+
 ### 9.1 The exec_slash Helper (paste into your script)
- 
+
 ```python
 async def exec_slash(ctx, application_id: str, cmdn: str, opt: dict = None):
     """
@@ -552,7 +563,7 @@ async def exec_slash(ctx, application_id: str, cmdn: str, opt: dict = None):
     """
     opt = opt or {}
     top_cmd = cmdn.split(" ")[0]
- 
+
     try:
         data = await bot.http.request(
             discord.http.Route("GET", "/users/@me/application-command-index")
@@ -560,7 +571,7 @@ async def exec_slash(ctx, application_id: str, cmdn: str, opt: dict = None):
     except Exception as e:
         print(f"[exec_slash] Could not fetch commands: {e}", type_="ERROR")
         return
- 
+
     full_cmd = next(
         (c for c in data.get("application_commands", [])
          if str(c["application_id"]) == application_id and c["name"] == top_cmd),
@@ -569,7 +580,7 @@ async def exec_slash(ctx, application_id: str, cmdn: str, opt: dict = None):
     if not full_cmd:
         print(f"[exec_slash] Command '{top_cmd}' not found for app {application_id}", type_="ERROR")
         return
- 
+
     parts = cmdn.split(" ")
     target = full_cmd
     for part in parts[1:]:
@@ -578,7 +589,7 @@ async def exec_slash(ctx, application_id: str, cmdn: str, opt: dict = None):
         if not target:
             print(f"[exec_slash] Subcommand '{part}' not found", type_="ERROR")
             return
- 
+
     # Format options
     formatted = []
     if opt and target.get("options"):
@@ -586,7 +597,7 @@ async def exec_slash(ctx, application_id: str, cmdn: str, opt: dict = None):
         for name, value in opt.items():
             if name in opts_map:
                 formatted.append({"type": opts_map[name]["type"], "name": name, "value": value})
- 
+
     # Build payload
     if len(parts) > 2:
         payload_opts = [{"type": 2, "name": parts[1], "options": [{"type": 1, "name": parts[2], "options": formatted}]}]
@@ -594,7 +605,7 @@ async def exec_slash(ctx, application_id: str, cmdn: str, opt: dict = None):
         payload_opts = [{"type": 1, "name": parts[1], "options": formatted}]
     else:
         payload_opts = formatted
- 
+
     payload = {
         "type": 2,
         "application_id": application_id,
@@ -612,34 +623,34 @@ async def exec_slash(ctx, application_id: str, cmdn: str, opt: dict = None):
             "attachments": []
         }
     }
- 
+
     try:
         await bot.http.request(discord.http.Route("POST", "/interactions"), json=payload)
         print(f"[exec_slash] Executed '{cmdn}'", type_="SUCCESS")
     except Exception as e:
         print(f"[exec_slash] Failed '{cmdn}': {e}", type_="ERROR")
 ```
- 
+
 ### 9.2 Usage Examples
- 
+
 ```python
 # Simple command
 await exec_slash(ctx, "bot_app_id", "ping")
- 
+
 # Command with parameters
 await exec_slash(ctx, "bot_app_id", "play", opt={"query": "lofi beats"})
- 
+
 # Subcommand
 await exec_slash(ctx, "bot_app_id", "queue add", opt={"song": "Never Gonna Give You Up"})
- 
+
 # Sequential with delay
 await exec_slash(ctx, music_bot_id, "play", opt={"query": song})
 await asyncio.sleep(2)
 await exec_slash(ctx, music_bot_id, "loop", opt={"mode": "track"})
 ```
- 
+
 ### 9.3 Option Type Reference
- 
+
 | Type | Discord Type |
 |---|---|
 | 3 | String |
@@ -648,27 +659,27 @@ await exec_slash(ctx, music_bot_id, "loop", opt={"mode": "track"})
 | 6 | User |
 | 7 | Channel |
 | 8 | Role |
- 
+
 ### 9.4 Finding an Application ID
- 
+
 1. Enable **Developer Mode** in Discord (Settings → Advanced)
 2. Right-click a message from the target bot
 3. Click **"Copy ID"** on the bot's avatar in the popup
 4. The user ID = application ID for most bots
 ### 9.5 Known Limitations
- 
+
 - Executions are **visible** to all users in the channel (you appear to invoke the command)
 - Discord rate-limits interactions — add `asyncio.sleep(1)` between sequential calls
 - The target bot must be **present in the guild**
 - Some bots may ban accounts that spam their commands
 ---
- 
+
 ## 10. Async Rules & Patterns
- 
+
 ### 10.1 The Golden Rule
- 
+
 Never use blocking code inside `async` functions. It freezes the entire bot.
- 
+
 ```python
 # ❌ WRONG
 @bot.command(name="slow")
@@ -676,20 +687,20 @@ async def slow(ctx, *, args):
     import time
     time.sleep(5)  # FREEZES everything
     await ctx.send("done")
- 
+
 # ✅ RIGHT
 @bot.command(name="slow")
 async def slow(ctx, *, args):
     await asyncio.sleep(5)  # non-blocking
     await ctx.send("done")
 ```
- 
+
 ### 10.2 HTTP Requests
- 
+
 ```python
 # ✅ Async with aiohttp
 import aiohttp
- 
+
 async def fetch_json(url: str, headers: dict = None) -> dict | None:
     try:
         async with aiohttp.ClientSession(headers=headers or {}) as session:
@@ -699,15 +710,15 @@ async def fetch_json(url: str, headers: dict = None) -> dict | None:
     except Exception as e:
         print(f"fetch_json error: {e}", type_="ERROR")
         return None
- 
+
 # ✅ Sync requests wrapped in thread
 import asyncio
 import requests
- 
+
 async def run_in_thread(func, *args, **kwargs):
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, lambda: func(*args, **kwargs))
- 
+
 def _sync_get(url: str) -> dict | None:
     try:
         r = requests.get(url, timeout=10)
@@ -716,18 +727,18 @@ def _sync_get(url: str) -> dict | None:
     except Exception as e:
         print(f"_sync_get error: {e}", type_="ERROR")
         return None
- 
+
 # Usage:
 data = await run_in_thread(_sync_get, "https://api.example.com/data")
 ```
- 
+
 ### 10.3 Background Tasks
- 
+
 Run periodic tasks without blocking commands:
- 
+
 ```python
 import asyncio
- 
+
 async def background_task():
     await asyncio.sleep(5)  # wait for bot to be ready
     while True:
@@ -737,31 +748,31 @@ async def background_task():
         except Exception as e:
             print(f"Background task error: {e}", type_="ERROR")
         await asyncio.sleep(60)  # run every 60 seconds
- 
+
 # Start it inside your script function
 asyncio.ensure_future(background_task())
 ```
- 
+
 ---
- 
+
 ## 11. Logging
- 
+
 ### 11.1 Basic
- 
+
 ```python
 print("Script loaded", type_="INFO")
 print("Failed to fetch data", type_="ERROR")
 print("Item saved successfully", type_="SUCCESS")
 ```
- 
+
 ### 11.2 Structured Logger
- 
+
 ```python
 from datetime import datetime
 import traceback
- 
+
 SCRIPT_NAME = "MyScript"
- 
+
 def log(message: str, level: str = "INFO", exc: bool = False):
     ts = datetime.now().strftime("%H:%M:%S")
     entry = f"[{ts}] [{SCRIPT_NAME}] {message}"
@@ -770,55 +781,55 @@ def log(message: str, level: str = "INFO", exc: bool = False):
         if tb and tb.strip() != "NoneType: None":
             entry += f"\n{tb}"
     print(entry, type_=level.upper())
- 
+
 # Usage
 log("Command executed")
 log("File not found", level="ERROR", exc=True)
 log("Config saved", level="SUCCESS")
 ```
- 
+
 ---
- 
+
 ## 11.5 Undocumented Built-in Globals (Discovered from Real Scripts)
- 
+
 These are injected by Nighty and confirmed working — none appear in the official docs.
- 
+
 ### Theme Functions
- 
+
 ```python
 # Returns list of theme names (strings)
 themes = getThemesData()
 # → ["Dark Theme", "Blue Theme", ...]
- 
+
 # Returns the full JSON data for a specific theme
 theme = getThemeData(theme_name="Dark Theme")
 # → {"enabled": True, "color": "#...", "v2": {...}, ...}
- 
+
 # Returns the path to Nighty's data directory
 data_path = getDataPath()
 # → "C:/Users/user/AppData/Roaming/Nighty Selfbot/data" (Windows)
- 
+
 # Save theme data back to disk:
 import json
 json.dump(theme_data, open(f"{getDataPath()}/themes/{theme_name}.json", "w", encoding="utf-8"), indent=2)
 ```
- 
+
 ### Other Confirmed Globals
- 
+
 ```python
 import uuid     # Works — used for generating unique row IDs
 import re       # Works — used for URL/pattern validation
 import json     # Works — standard usage
 ```
- 
+
 ---
- 
+
 ## 12. UI Scripting API
- 
+
 UI scripts let you build **custom tabs** inside the Nighty app with interactive elements. This is completely separate from Discord — it's the Nighty desktop UI.
- 
+
 ### 12.1 Hierarchy
- 
+
 ```
 Tab
 └── CardContainer (type="columns" | "rows")
@@ -828,28 +839,28 @@ Tab
     │   └── UI.Elements
     └── CardContainer (nested, max depth 3)
 ```
- 
+
 ### 12.2 Tab
- 
+
 ```python
 from nighty import Tab, UI   # ❌ Don't do this in regular scripts
 # Tab and UI are available globally in UI scripts
- 
+
 tab = Tab(
     name="My Tool",     # Must be unique, max 36 chars
     icon="users",       # See icon list below
     title="My Tool",    # Shown at the top of the tab
     gap=6               # Spacing between containers (0-10)
 )
- 
+
 # Always call last:
 tab.render()
 ```
- 
+
 **Available icons:** `report`, `chart`, `two_way`, `inbox`, `star`, `search`, `variants`, `message`, `users`, `history`, `clean`, `magic`, `eraser`, `convert`, `cloud`, `calc`, `calendar`, `key`, `gift`, `trophy`, `book`, `sun`, `cart`, `pill`, `bookmark`, `mail`, `bear`, `heart`, `music`, `umbrella`, `tube`, `palette`, `lock`, `fire`, `preferences`, `power`, `share`, `bell`, `trash`, `nitro`
- 
+
 ### 12.3 CardContainer
- 
+
 ```python
 # Never instantiate directly — use tab.create_container()
 container = tab.create_container(
@@ -858,13 +869,13 @@ container = tab.create_container(
     height="full",    # "auto" | "full"
     gap=6
 )
- 
+
 # Nested container
 inner = container.create_container(type="rows")
 ```
- 
+
 ### 12.4 Card
- 
+
 ```python
 # Never instantiate directly — use container.create_card()
 card = container.create_card(
@@ -877,9 +888,9 @@ card = container.create_card(
     disallow_shrink=False   # True prevents card from shrinking
 )
 ```
- 
+
 ### 12.5 Group
- 
+
 ```python
 group = card.create_group(
     type="columns",
@@ -888,19 +899,19 @@ group = card.create_group(
     gap=2,
     full_width=True   # Force group to fill available width
 )
- 
+
 # Groups can be nested
 nested = group.create_group(type="rows")
 ```
- 
+
 ### 12.6 UI Elements
- 
+
 All elements are created via `card.create_ui_element(UI.ElementClass, ...)` or `group.create_ui_element(...)`.
- 
+
 All attributes are **read/write** — you can update them live and the UI reflects the change immediately.
- 
+
 #### UI.Text
- 
+
 ```python
 text = card.create_ui_element(
     UI.Text,
@@ -912,20 +923,20 @@ text = card.create_ui_element(
     margin="m-0",
     visible=True
 )
- 
+
 # All attributes are live-writable:
 text.content = "Updated!"
 text.size = "xl"
 text.weight = "bold"
 text.align = "center"
 ```
- 
+
 #### UI.Button
- 
+
 ```python
 def on_click():
     print("clicked", type_="INFO")
- 
+
 btn = card.create_ui_element(
     UI.Button,
     label="Click Me",
@@ -937,19 +948,19 @@ btn = card.create_ui_element(
     loading=False,
     onClick=on_click
 )
- 
+
 # Async handler with loading state
 async def async_click():
     btn.loading = True
     await asyncio.sleep(2)  # simulate work
     btn.loading = False
     tab.toast(type="SUCCESS", title="Done!", description="Operation completed.")
- 
+
 btn.onClick = async_click
 ```
- 
+
 #### UI.Input
- 
+
 ```python
 inp = card.create_ui_element(
     UI.Input,
@@ -960,36 +971,36 @@ inp = card.create_ui_element(
     full_width=True,
     required=True
 )
- 
+
 # Read value:
 value = inp.value
- 
+
 # Validate on input:
 def validate(value):
     inp.invalid = len(value) < 3
     inp.error_message = "Must be at least 3 characters" if inp.invalid else None
- 
+
 inp.onInput = validate
 ```
- 
+
 #### UI.Toggle
- 
+
 ```python
 toggle = card.create_ui_element(
     UI.Toggle,
     label="Enable feature",
     checked=False
 )
- 
+
 def on_toggle(checked):
     updateConfigData("myscript_feature", checked)
     toggle.checked = checked
- 
+
 toggle.onChange = on_toggle
 ```
- 
+
 #### UI.Select
- 
+
 ```python
 sel = card.create_ui_element(
     UI.Select,
@@ -1003,17 +1014,17 @@ sel = card.create_ui_element(
     selected_items=["1"],
     disabled_items=[]
 )
- 
+
 def on_change(selected):
     print(f"Selected: {selected}", type_="INFO")
- 
+
 sel.onChange = on_change
 ```
- 
+
 #### UI.Table
- 
+
 > **Cell structure note**: the official docs show a nested dict format but real scripts use flat dicts. Use the flat format shown below — it's what actually works.
- 
+
 ```python
 table = card.create_ui_element(
     UI.Table,
@@ -1044,34 +1055,34 @@ table = card.create_ui_element(
         }
     ]
 )
- 
+
 def on_select(selected_rows):  # list of row ids
     print(f"Selected: {selected_rows}", type_="INFO")
- 
+
 table.onSelectionChange = on_select
 ```
- 
+
 **Table methods (undocumented in official docs, confirmed from real scripts):**
- 
+
 ```python
 # Insert rows at a specific position
 table.insert_rows([
     {"id": "new_row", "cells": [{"text": "Bob"}, {"text": "Away", "color": "gray"}, {}]}
 ], position=len(table.rows))
- 
+
 # Delete specific rows by id
 table.delete_rows(["row_1", "row_2"])
- 
+
 # Reorder rows by direct assignment (triggers UI update)
 rows = table.rows
 rows[0], rows[1] = rows[1], rows[0]
 table.rows = rows
 ```
- 
+
 **Tag color values:** `"green"`, `"red"`, `"blue"`, `"yellow"`, `"orange"`, `"gray"` — these map to the UI's color tokens, not CSS.
- 
+
 #### UI.Image
- 
+
 ```python
 img = card.create_ui_element(
     UI.Image,
@@ -1089,11 +1100,11 @@ img = card.create_ui_element(
     visible=True
 )
 ```
- 
+
 > **Gotcha**: the attribute is `url=`, not `src=`.
- 
+
 #### UI.Checkbox
- 
+
 ```python
 cb = card.create_ui_element(
     UI.Checkbox,
@@ -1103,33 +1114,33 @@ cb = card.create_ui_element(
     invalid=False,    # True = visual error state
     visible=True
 )
- 
+
 def on_check(checked):
     submit_btn.disabled = not checked
- 
+
 cb.onChange = on_check
 ```
- 
+
 ### 12.7 Tab Toasts
- 
+
 ```python
 # Only visible when the custom tab is open
 tab.toast(type="INFO",    title="FYI",   description="Something happened")
 tab.toast(type="SUCCESS", title="Done",  description="Operation succeeded")
 tab.toast(type="ERROR",   title="Oops",  description="Something went wrong")
 ```
- 
+
 ### 12.8 Shared Attributes (All Elements)
- 
+
 | Attribute | Values | Default |
 |---|---|---|
 | `margin` | Tailwind margin class: `m-0`, `mt-2`, `mx-4`, `mb-6`, etc. | `"m-0"` |
 | `visible` | `True \| False` | `True` |
- 
+
 Margin prefixes supported: `m-`, `mt-`, `mr-`, `mb-`, `ml-`, `mx-`, `my-` (values 0–10)
- 
+
 ### 12.9 Complete UI Script Example
- 
+
 ```python
 @nightyScript(
     name="Server Stats",
@@ -1139,19 +1150,19 @@ Margin prefixes supported: `m-`, `mt-`, `mr-`, `mb-`, `ml-`, `mx-`, `my-` (value
 )
 def server_stats():
     tab = Tab(name="Server Stats", icon="chart", title="Server Statistics", gap=6)
- 
+
     top = tab.create_container(type="columns")
- 
+
     # Left card: counters
     left = top.create_card(gap=4, vertical_align="start")
     heading = left.create_ui_element(UI.Text, content="Overview", size="xl")
     member_count = left.create_ui_element(UI.Text, content="Members: —", size="base")
     guild_count = left.create_ui_element(UI.Text, content="Servers: —", size="base")
- 
+
     # Right card: refresh button
     right = top.create_card(vertical_align="center", horizontal_align="center")
     refresh_btn = right.create_ui_element(UI.Button, label="Refresh", variant="cta", full_width=True)
- 
+
     async def on_refresh():
         refresh_btn.loading = True
         guilds = bot.guilds
@@ -1160,13 +1171,13 @@ def server_stats():
         guild_count.content  = f"Servers: {len(guilds):,}"
         refresh_btn.loading = False
         tab.toast(type="SUCCESS", title="Refreshed", description=f"{len(guilds)} servers loaded.")
- 
+
     refresh_btn.onClick = on_refresh
- 
+
     # Bottom: guilds table
     bottom = tab.create_container(type="columns")
     bottom_card = bottom.create_card()
- 
+
     guild_table = bottom_card.create_ui_element(
         UI.Table,
         search=True,
@@ -1191,27 +1202,27 @@ def server_stats():
             for g in bot.guilds
         ]
     )
- 
+
     tab.render()
- 
+
 server_stats()
 ```
- 
+
 ---
- 
+
 ## 13. Webhook Integration
- 
+
 For complex embeds with fields, colors, and footers that `forwardEmbedMethod` doesn't support:
- 
+
 ```python
 import requests
 import json
 import asyncio
- 
+
 async def run_in_thread(func, *args, **kwargs):
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, lambda: func(*args, **kwargs))
- 
+
 def send_webhook(url: str, embed: dict = None, content: str = None, username: str = None) -> bool:
     if not url:
         return False
@@ -1228,10 +1239,10 @@ def send_webhook(url: str, embed: dict = None, content: str = None, username: st
     except Exception as e:
         print(f"Webhook error: {e}", type_="ERROR")
         return False
- 
+
 # Example embed with fields (only available via webhook)
 from datetime import datetime
- 
+
 embed = {
     "title": "Event Report",
     "description": "Something happened.",
@@ -1243,17 +1254,17 @@ embed = {
     "footer": {"text": "NightyScript Logger"},
     "timestamp": datetime.utcnow().isoformat()
 }
- 
+
 # Inside async context:
 await run_in_thread(send_webhook, webhook_url, embed)
 ```
- 
+
 ---
- 
+
 ## 14. What Works vs What Doesn't
- 
+
 ### ✅ Confirmed Working
- 
+
 | Feature | Notes |
 |---|---|
 | `@bot.command` | Full support, aliases work |
@@ -1280,9 +1291,10 @@ await run_in_thread(send_webhook, webhook_url, embed)
 | `table.rows = rows` (direct assign) | Reorders rows and triggers re-render |
 | `UI.Text` `weight` + `align` attrs | Not in official docs but real |
 | `UI.Image` full attribute set | `url`, `circle`, `shadow`, `rounded`, etc. |
- 
+| `bot_app` / `app_commands` (Nighty 2.3+) | Exposes the real slash-command tree to scripts — see [Section 24](#24-slash-command-framework--nighty-slash-api) |
+
 ### ❌ Confirmed NOT Working / Unsupported
- 
+
 | Feature | Why |
 |---|---|
 | `import discord` | Crashes script |
@@ -1295,9 +1307,9 @@ await run_in_thread(send_webhook, webhook_url, embed)
 | External packages not in Nighty's env | e.g., `numpy`, `matplotlib`, `pydub` |
 | Nesting Cards | Prohibited by API |
 | Nesting CardContainers > 3 deep | Will render poorly |
- 
+
 ### ⚠️ Gotchas
- 
+
 | Gotcha | Fix |
 |---|---|
 | Private mode blocks `forwardEmbedMethod` | Temporarily set `"private"` to `False` |
@@ -1307,17 +1319,18 @@ await run_in_thread(send_webhook, webhook_url, embed)
 | `UI.Select` items must have unique `id` | Duplicate IDs cause silent rendering bugs |
 | `UI.Table` row IDs must be unique | Same issue |
 | Script not loading? | Forgot to call `my_script()` at the end |
- 
+| Real slash command doesn't appear (nighty-slash-api) | Global sync can take up to 1h first time — use `guild=` while developing |
+
 ---
- 
+
 ## 15. Full Script Examples
- 
+
 ### 15.1 Auto-Responder with Keyword Management
- 
+
 ```python
 from pathlib import Path
 import json
- 
+
 @nightyScript(
     name="KeywordResponder",
     author="dev",
@@ -1328,19 +1341,19 @@ def keyword_responder():
     SCRIPT = "KeywordResponder"
     DATA_FILE = Path(getScriptsPath()) / "json" / "keyword_responder.json"
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
- 
+
     def load():
         try:
             return json.loads(DATA_FILE.read_text())
         except:
             return {"keywords": {}, "enabled": True}
- 
+
     def save(data):
         DATA_FILE.write_text(json.dumps(data, indent=2))
- 
+
     if not DATA_FILE.exists():
         save({"keywords": {}, "enabled": True})
- 
+
     @bot.command(name="kr", description="Manage keyword responder.")
     async def kr(ctx, *, args: str = ""):
         await ctx.message.delete()
@@ -1348,7 +1361,7 @@ def keyword_responder():
         sub = parts[0].lower() if parts else "help"
         rest = parts[1] if len(parts) > 1 else ""
         data = load()
- 
+
         if sub == "add":
             # Format: keyword -> response (separated by |)
             if "|" not in rest:
@@ -1358,7 +1371,7 @@ def keyword_responder():
             data["keywords"][kw.lower()] = resp
             save(data)
             await ctx.send(f"Added keyword: `{kw}`")
- 
+
         elif sub == "remove":
             kw = rest.strip().lower()
             if kw in data["keywords"]:
@@ -1367,7 +1380,7 @@ def keyword_responder():
                 await ctx.send(f"Removed: `{kw}`")
             else:
                 await ctx.send("Keyword not found.")
- 
+
         elif sub == "list":
             kws = data.get("keywords", {})
             if kws:
@@ -1375,17 +1388,17 @@ def keyword_responder():
                 await ctx.send(f"**Keywords:**\n{lines}")
             else:
                 await ctx.send("No keywords set.")
- 
+
         elif sub == "on":
             data["enabled"] = True
             save(data)
             await ctx.send("Keyword responder **enabled**.")
- 
+
         elif sub == "off":
             data["enabled"] = False
             save(data)
             await ctx.send("Keyword responder **disabled**.")
- 
+
         else:
             await ctx.send(
                 "**KeywordResponder Commands:**\n"
@@ -1394,7 +1407,7 @@ def keyword_responder():
                 "`<p>kr list` — List all\n"
                 "`<p>kr on/off` — Toggle"
             )
- 
+
     @bot.listen("on_message")
     async def kr_listener(message):
         if message.author.id == bot.user.id:
@@ -1407,15 +1420,15 @@ def keyword_responder():
             if kw in content_lower:
                 await message.channel.send(resp)
                 break
- 
+
 keyword_responder()
 ```
- 
+
 ### 15.2 API Client (Weather)
- 
+
 ```python
 import aiohttp
- 
+
 @nightyScript(
     name="Weather",
     author="dev",
@@ -1423,14 +1436,14 @@ import aiohttp
     usage="<p>weather <city>"
 )
 def weather_script():
- 
+
     @bot.command(name="weather", description="Get current weather.")
     async def weather(ctx, *, city: str = ""):
         await ctx.message.delete()
         if not city:
             await ctx.send("Usage: `<p>weather <city>`")
             return
- 
+
         msg = await ctx.send(f"⛅ Fetching weather for **{city}**...")
         try:
             async with aiohttp.ClientSession() as session:
@@ -1438,13 +1451,13 @@ def weather_script():
                 async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                     resp.raise_for_status()
                     data = await resp.json(content_type=None)
- 
+
             current = data["current_condition"][0]
             temp_c  = current["temp_C"]
             feels   = current["FeelsLikeC"]
             desc    = current["weatherDesc"][0]["value"]
             humidity = current["humidity"]
- 
+
             previous_private = getConfigData().get("private")
             updateConfigData("private", False)
             try:
@@ -1459,55 +1472,55 @@ def weather_script():
                 )
             finally:
                 updateConfigData("private", previous_private)
- 
+
             await msg.delete()
- 
+
         except Exception as e:
             await msg.edit(content=f"❌ Error: {e}")
- 
+
 weather_script()
 ```
- 
+
 ---
- 
+
 ## 16. Dynamic Rich Presence Values (addDRPCValue)
- 
+
 One of the most powerful but completely undocumented globals. Lets you register **custom dynamic values** that can be referenced in Nighty's rich presence (Discord activity) templates.
- 
+
 ### 16.1 How It Works
- 
+
 ```python
 # Signature
 addDRPCValue(key: str, func: callable)
 ```
- 
+
 `func` is called every time Nighty refreshes the rich presence display. It must be **synchronous** and return a **string**. The returned string is inserted where `{key}` appears in the user's rich presence template.
- 
+
 ### 16.2 Basic Example
- 
+
 ```python
 def my_value():
     return "Hello from script"
- 
+
 addDRPCValue("my_value", my_value)
 # User sets rich presence text to: "Status: {my_value}"
 # Displays: "Status: Hello from script"
 ```
- 
+
 ### 16.3 Voice Channel Dynamic Values (VCDynamicValues pattern)
- 
+
 Full real-world implementation showing state tracking across events:
- 
+
 ```python
 def VCValues():
     IDLE_TS = "6372891638687"  # Far-future Discord snowflake used as "not in VC" marker
- 
+
     def _ts() -> str:
         return str(int(datetime.now().timestamp() * 1000))
- 
+
     def _cfg(key: str, fallback: str = "") -> str:
         return getConfigData().get(key, fallback)
- 
+
     def _join(channel, muted: bool, deafened: bool):
         is_dm = not hasattr(channel, 'guild') or channel.guild is None
         if is_dm:
@@ -1518,14 +1531,14 @@ def VCValues():
         updateConfigData("_vcm", "true" if muted else "false")
         updateConfigData("_vdf", "true" if deafened else "false")
         updateConfigData("_vcd", _ts())
- 
+
     def _leave():
         updateConfigData("_vic", "false")
         updateConfigData("_vci", "")
         updateConfigData("_vcm", "false")
         updateConfigData("_vdf", "false")
         updateConfigData("_vcd", IDLE_TS)
- 
+
     # Detect if already in VC on script load
     try:
         selfbot = bot.user
@@ -1542,7 +1555,7 @@ def VCValues():
                 _leave()
     except Exception as e:
         print(f"[VCValues] {e}", type_="ERROR")
- 
+
     @bot.listen("on_voice_state_update")
     async def _vsu(member, before, after):
         if member.id != bot.user.id:
@@ -1553,38 +1566,38 @@ def VCValues():
             _join(ac, after.self_mute or after.mute, after.self_deaf or after.deaf)
         elif bc is not None:
             _leave()
- 
+
     # Value functions (sync, return string)
     def vc_status():
         if _cfg("_vic") != "true":  return "Disconnected from voice:"
         if _cfg("_vdf") == "true":  return "Deafened in voice:"
         if _cfg("_vcm") == "true":  return "Muted in voice:"
         return "Connected to voice:"
- 
+
     def vc_info():   return _cfg("_vci")
     def vc_start():  return _cfg("_vcd", IDLE_TS)
- 
+
     addDRPCValue("vc_status", vc_status)
     addDRPCValue("vc_info",   vc_info)
     addDRPCValue("vc_start",  vc_start)
- 
+
 VCValues()
 ```
- 
+
 **Key techniques shown:**
 - Using `getConfigData`/`updateConfigData` as shared state store between listener and value functions
 - Detecting existing VC state on script load (bot may already be in VC when script loads)
 - Using a sentinel timestamp (`IDLE_TS`) as the "not active" state for Discord's `start` field
 ### 16.4 Weather Dynamic Values (API + cache pattern)
- 
+
 ```python
 import requests
 import time
- 
+
 CACHE_TTL = 300  # 5 minutes — don't hammer the API
- 
+
 _cache = {"data": None, "ts": 0}
- 
+
 def _fetch():
     now = time.time()
     if _cache["data"] and (now - _cache["ts"]) < CACHE_TTL:
@@ -1609,19 +1622,19 @@ def _fetch():
     except Exception as e:
         print(f"[Weather] {e}", type_="ERROR")
     return None
- 
+
 def weather_temp():
     data = _fetch()
     if not data: return ""
     temp = data.get("main", {}).get("temp")
     unit = "F" if getConfigData().get("weather_units") == "imperial" else "C"
     return f"{round(temp)} °{unit}" if temp is not None else ""
- 
+
 def weather_desc():
     data = _fetch()
     if not data: return ""
     return data.get("weather", [{}])[0].get("description", "")
- 
+
 def weather_full():
     data = _fetch()
     if not data: return ""
@@ -1629,18 +1642,18 @@ def weather_full():
     temp = weather_temp()
     desc = weather_desc()
     return f"{name}: {temp}, {desc}" if name and temp else ""
- 
+
 addDRPCValue("weather_temp", weather_temp)
 addDRPCValue("weather_desc", weather_desc)
 addDRPCValue("weather_full", weather_full)
 ```
- 
+
 **Key techniques:**
 - Module-level `_cache` dict as a simple TTL cache — avoids hammering external APIs
 - `requests` (sync) is fine here because value functions aren't called from async context
 - Returning `""` (empty string) gracefully hides the value when API key isn't set yet
 ### 16.5 addDRPCValue Rules
- 
+
 | Rule | Detail |
 |---|---|
 | Function must be sync | No `async def` — called synchronously by Nighty |
@@ -1648,18 +1661,18 @@ addDRPCValue("weather_full", weather_full)
 | Called frequently | Cache expensive operations (API calls, file reads) |
 | State via config | Use `getConfigData` to share state with listeners |
 | No return = `""` | Return empty string to hide value gracefully |
- 
+
 ---
- 
+
 ## 17. Discord API Direct Calls (bot.http.request)
- 
+
 For operations not exposed by discord.py-self, you can call the Discord REST API directly.
- 
+
 ### 17.1 Creating a Webhook Programmatically
- 
+
 ```python
 import requests
- 
+
 def create_webhook(channel_id: str, name: str = "Nighty Logger") -> tuple:
     """Returns (webhook_url, webhook_id, webhook_token) or (None, None, None) on failure."""
     try:
@@ -1676,7 +1689,7 @@ def create_webhook(channel_id: str, name: str = "Nighty Logger") -> tuple:
     except Exception as e:
         print(f"[Webhook] Create failed: {e}", type_="ERROR")
         return None, None, None
- 
+
 def delete_webhook(webhook_id: str, webhook_token: str):
     try:
         requests.delete(
@@ -1685,25 +1698,25 @@ def delete_webhook(webhook_id: str, webhook_token: str):
         )
     except Exception as e:
         print(f"[Webhook] Delete failed: {e}", type_="ERROR")
- 
+
 def validate_webhook(webhook_url: str) -> bool:
     try:
         return requests.get(webhook_url, timeout=10).status_code == 200
     except:
         return False
 ```
- 
+
 **Important:** `bot.http.token` gives you direct access to the current user token. Handle it carefully — never log it.
- 
+
 ### 17.2 Sending Full Embeds via Webhook (Fields + Color + Footer)
- 
+
 `forwardEmbedMethod` doesn't support fields, color, or footer. Webhooks do:
- 
+
 ```python
 import requests
 import json
 from datetime import datetime
- 
+
 def send_webhook_embed(webhook_url: str, embed: dict, username: str = None, avatar_url: str = None) -> bool:
     payload = {"embeds": [embed]}
     if username:   payload["username"]   = username
@@ -1719,7 +1732,7 @@ def send_webhook_embed(webhook_url: str, embed: dict, username: str = None, avat
     except Exception as e:
         print(f"[Webhook] Send failed: {e}", type_="ERROR")
         return False
- 
+
 # Full embed with all fields
 embed = {
     "title": "Message Logged",
@@ -1740,12 +1753,12 @@ embed = {
     "image":     {"url": "https://..."},
     "timestamp": datetime.utcnow().isoformat()  # ISO 8601
 }
- 
+
 send_webhook_embed(webhook_url, embed, username="Server Name")
 ```
- 
+
 ### 17.3 Reading Message History (channel.history)
- 
+
 ```python
 # Async generator — must use async for
 async def count_messages_since(channel, after_message) -> int:
@@ -1753,14 +1766,14 @@ async def count_messages_since(channel, after_message) -> int:
     async for msg in channel.history(after=after_message, limit=None):
         count += 1
     return count
- 
+
 # With a limit
 async def get_recent_messages(channel, limit: int = 50) -> list:
     messages = []
     async for msg in channel.history(limit=limit):
         messages.append(msg)
     return messages
- 
+
 # Fetch a specific message by ID
 async def get_message(channel, message_id: int):
     try:
@@ -1771,40 +1784,40 @@ async def get_message(channel, message_id: int):
         print("No access to that message", type_="ERROR")
         return None
 ```
- 
+
 ### 17.4 Reading Channel from Another Guild
- 
+
 ```python
 # Get channel from any guild the user is in
 channel = bot.get_channel(int(channel_id))    # from cache (fast)
 # or
 guild   = bot.get_guild(int(guild_id))
 channel = guild.get_channel(int(channel_id))  # from guild cache
- 
+
 # Fetch categories
 for category in guild.categories:
     print(category.name, [ch.name for ch in category.text_channels])
 ```
- 
+
 ### 17.5 Using message.reply()
- 
+
 ```python
 # Replies as a threaded reply (quoted) — different from channel.send
 await message.reply("This is a reply")
 await message.reply("Silent reply", mention_author=False)  # No @mention ping
 ```
- 
+
 ---
- 
+
 ## 18. Guild & Member Operations
- 
+
 ### 18.1 Leaving a Guild Synchronously (from sync context)
- 
+
 When you need to run async from a sync button handler:
- 
+
 ```python
 import asyncio
- 
+
 def leave_guild_sync(guild_id: int) -> tuple[bool, str]:
     """Call from sync UI button handlers."""
     try:
@@ -1820,7 +1833,7 @@ def leave_guild_sync(guild_id: int) -> tuple[bool, str]:
         return False, "Timed out"
     except Exception as e:
         return False, str(e)
- 
+
 # Usage in a UI button onClick (sync):
 def on_leave_click():
     success, result = leave_guild_sync(guild_id)
@@ -1829,91 +1842,91 @@ def on_leave_click():
     else:
         my_tab.toast(type="ERROR", title="Failed", description=result)
 ```
- 
+
 > **Critical pattern**: `asyncio.run_coroutine_threadsafe(coro, bot.loop).result(timeout)` is the correct way to run async code from sync UI handlers. Never use `asyncio.run()` — that creates a new event loop and will conflict with the existing one.
- 
+
 ### 18.2 Guild Iteration Patterns
- 
+
 ```python
 # All guilds sorted alphabetically
 guilds_sorted = sorted(bot.guilds, key=lambda g: g.name.lower())
- 
+
 # Get member count
 total_members = sum(g.member_count or 0 for g in bot.guilds)
- 
+
 # Find guild by name
 guild = next((g for g in bot.guilds if g.name.lower() == "my server"), None)
- 
+
 # Get all text channels across all guilds
 all_channels = [ch for g in bot.guilds for ch in g.text_channels]
- 
+
 # Guild icon URL (safe)
 icon_url = guild.icon.url if guild.icon else "https://cdn.discordapp.com/embed/avatars/0.png"
- 
+
 # Boost tier
 is_boosted = (guild.premium_tier or 0) > 0
 ```
- 
+
 ### 18.3 Discord Timestamp Format
- 
+
 For Discord's native timestamp rendering in messages:
- 
+
 ```python
 import calendar
 from datetime import datetime
- 
+
 def discord_ts(dt: datetime) -> str:
     """Returns Discord timestamp that renders natively in the client."""
     unix = calendar.timegm(dt.timetuple())
     return f"<t:{unix}:f> · <t:{unix}:R>"
     # :f = full date/time, :R = relative ("3 hours ago")
     # Other formats: :d (short date), :D (long date), :t (short time), :T (long time), :F (full with weekday)
- 
+
 # Example:
 ts = discord_ts(message.created_at)
 # → "<t:1720000000:f> · <t:1720000000:R>"
 # Renders as: "June 27, 2025 at 3:00 PM · 2 hours ago"
 ```
- 
+
 ---
- 
+
 ## 19. Advanced UI Patterns
- 
+
 ### 19.1 Dynamic Button Handlers (Closure Problem)
- 
+
 When creating buttons in a loop, a common bug is all buttons sharing the same variable:
- 
+
 ```python
 # ❌ WRONG — all buttons will use the last value of guild_id
 for guild in bot.guilds:
     card.create_ui_element(UI.Button, label="Leave",
                            onClick=lambda: leave(guild.id))  # BUG: captures by reference
- 
+
 # ✅ CORRECT — factory function creates a closure with fixed value
 def make_handler(gid):
     def handler():
         leave(gid)
     handler.__name__ = f"leave_{gid}"  # Optional: helps debugging
     return handler
- 
+
 for guild in bot.guilds:
     card.create_ui_element(UI.Button, label="Leave",
                            onClick=make_handler(guild.id))
- 
+
 # ✅ ALSO CORRECT — default argument trick
 for guild in bot.guilds:
     card.create_ui_element(UI.Button, label="Leave",
                            onClick=lambda gid=guild.id: leave(gid))
 ```
- 
+
 ### 19.2 Re-rendering a Tab (Full Refresh)
- 
+
 The approved pattern for rebuilding a tab's contents from scratch (confirmed from guild_manager.py):
- 
+
 ```python
 gm_tab = None
 main_container = None
- 
+
 def load_ui():
     global gm_tab, main_container
     # Recreate the Tab from scratch
@@ -1926,17 +1939,17 @@ def load_ui():
         card.create_ui_element(UI.Text, content=item["name"])
     
     gm_tab.render()
- 
+
 # After a leave/delete/update:
 def on_action():
     perform_action()
     load_ui()  # Rebuild entire tab
 ```
- 
+
 ### 19.3 Dynamic Select: Updating Channel List Based on Server Select
- 
+
 Full pattern from ChannelLogger and AutoReply — chain two Selects:
- 
+
 ```python
 # Build server list
 server_items = [{"id": "none", "title": "Select server"}]
@@ -1946,7 +1959,7 @@ for guild in bot.guilds:
         "title": guild.name,
         "iconUrl": guild.icon.url if guild.icon else "https://cdn.discordapp.com/embed/avatars/0.png"
     })
- 
+
 server_select = card.create_ui_element(
     UI.Select, label="Server", items=server_items,
     disabled_items=["none"], mode="single", full_width=True
@@ -1956,7 +1969,7 @@ channel_select = card.create_ui_element(
     items=[{"id": "none", "title": "Select server first"}],
     disabled_items=["none"], mode="single", full_width=True
 )
- 
+
 def on_server_change(selected_ids):
     if not selected_ids or selected_ids[0] == "none":
         channel_select.items = [{"id": "none", "title": "Select server first"}]
@@ -1969,23 +1982,23 @@ def on_server_change(selected_ids):
     items += [{"id": str(ch.id), "title": f"#{ch.name}"} for ch in guild.text_channels]
     channel_select.items = items
     channel_select.disabled_items = ["none"]
- 
+
 server_select.onChange = on_server_change
 ```
- 
+
 ### 19.4 Incremental Text Display (hiding/showing elements)
- 
+
 Instead of rebuilding a tab, update just the text elements:
- 
+
 ```python
 display_elements = []  # track created elements
- 
+
 def refresh_display(items: list):
     # Hide old elements
     for el in display_elements:
         el.visible = False
     display_elements.clear()
- 
+
     if items:
         for item in items[:10]:  # show max 10
             el = card.create_ui_element(UI.Text, content=f"• {item}", size="sm")
@@ -1997,13 +2010,13 @@ def refresh_display(items: list):
         el = card.create_ui_element(UI.Text, content="No items", size="sm", color="#6b7280")
         display_elements.append(el)
 ```
- 
+
 ### 19.5 Loading State Pattern
- 
+
 ```python
 btn = card.create_ui_element(UI.Button, label="Fetch Data", variant="cta")
 status = card.create_ui_element(UI.Text, content="", size="sm")
- 
+
 async def on_click():
     btn.loading = True
     btn.disabled = True
@@ -2021,45 +2034,45 @@ async def on_click():
     finally:
         btn.loading = False
         btn.disabled = False
- 
+
 btn.onClick = on_click
 ```
- 
+
 ### 19.6 bot.loop.create_task (background tasks from sync init)
- 
+
 ```python
 # Call from inside the script body (not inside async)
 bot.loop.create_task(my_background_coro())
- 
+
 # Example: validate webhooks on startup without blocking
 async def validate_on_start():
     await asyncio.sleep(3)  # wait for bot to settle
     await validate_all_webhooks()
- 
+
 bot.loop.create_task(validate_on_start())
 ```
- 
+
 ---
- 
+
 ## 20. Message Utilities
- 
+
 ### 20.1 Fuzzy Match Helper
- 
+
 ```python
 def fuzzy_match(message_content: str, trigger: str) -> bool:
     """True if trigger phrase is contained anywhere in message."""
     return trigger.lower() in message_content.lower()
- 
+
 def exact_match(message_content: str, trigger: str) -> bool:
     """True only if full message equals trigger."""
     return message_content.strip().lower() == trigger.lower()
 ```
- 
+
 ### 20.2 URL Extraction
- 
+
 ```python
 import re
- 
+
 def extract_urls(text: str) -> list[str]:
     if not text:
         return []
@@ -2070,23 +2083,23 @@ def extract_urls(text: str) -> list[str]:
             seen.add(m)
             out.append(m)
     return out
- 
+
 def is_image_url(url: str) -> bool:
     return bool(re.search(r'\.(?:jpg|jpeg|png|gif|webp|bmp)(\?|$)', url, re.IGNORECASE))
- 
+
 def is_valid_url(url: str) -> bool:
     return bool(re.match(r'^(https?)://[^\s/$.?#].[^\s]*$', url, re.IGNORECASE))
 ```
- 
+
 ### 20.3 Timestamp Formatting
- 
+
 ```python
 from datetime import datetime, timezone
- 
+
 def format_ts(dt: datetime) -> str:
     """Human-readable UTC timestamp."""
     return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
- 
+
 def time_ago(dt: datetime) -> str:
     """Relative time string."""
     if dt.tzinfo is None:
@@ -2099,11 +2112,11 @@ def time_ago(dt: datetime) -> str:
     if h:    return f"{h}h {m}m ago"
     return   f"{m}m ago"
 ```
- 
+
 ### 20.4 Auto-Reply with Blacklist + Fuzzy Match (full pattern)
- 
+
 From `AutoReply.py` — the cleanest production implementation:
- 
+
 ```python
 @bot.listen("on_message")
 async def auto_reply_handler(message):
@@ -2112,25 +2125,25 @@ async def auto_reply_handler(message):
         return
     if not config.get("reply_to_self", True) and message.author == bot.user:
         return
- 
+
     for trigger in config.get("triggers", []):
         # Channel filter
         if str(message.channel.id) != trigger["channel_id"]:
             continue
- 
+
         # Blacklist check (comma-separated phrases)
         blacklist = trigger.get("blacklist", "")
         if blacklist:
             phrases = [p.strip().lower() for p in blacklist.split(",") if p.strip()]
             if any(p in message.content.lower() for p in phrases):
                 continue
- 
+
         # Match
         if trigger.get("fuzzy_match", False):
             matched = trigger["trigger_message"].lower() in message.content.lower()
         else:
             matched = message.content.strip().lower() == trigger["trigger_message"].lower()
- 
+
         if matched:
             delay = trigger.get("delay", config.get("default_delay", 0))
             if delay > 0:
@@ -2141,20 +2154,20 @@ async def auto_reply_handler(message):
                 print(f"[AutoReply] {e}", type_="ERROR")
             break  # Only trigger first matching rule
 ```
- 
+
 ---
- 
+
 ## 21. Config & File Path Patterns
- 
+
 ### 21.1 Reading Nighty's Own Config (low-level)
- 
+
 From `ChannelLogger.py` — reading the raw Nighty config directly:
- 
+
 ```python
 import os
 import json
 from pathlib import Path
- 
+
 def load_nighty_config() -> dict:
     """Read Nighty's own nighty.config file directly."""
     try:
@@ -2164,27 +2177,27 @@ def load_nighty_config() -> dict:
     except Exception as e:
         print(f"[Config] {e}", type_="ERROR")
         return {}
- 
+
 # Get active theme name
 nighty_cfg  = load_nighty_config()
 theme_name  = nighty_cfg.get("theme")
- 
+
 # Build paths to theme files
 theme_path  = Path(os.getenv("APPDATA")) / "Nighty Selfbot" / "data" / "themes" / f"{theme_name}.json"
 ```
- 
+
 > This is equivalent to `getDataPath() + "/themes/" + theme_name + ".json"` but uses the lower-level APPDATA path directly. Prefer `getDataPath()` when available.
- 
+
 ### 21.2 Theme-Aware Color in Webhook Embeds
- 
+
 Pattern for making your script respect the user's active Nighty theme:
- 
+
 ```python
 import time, json
- 
+
 _theme_cache = {"data": {}, "ts": 0.0}
 THEME_TTL = 60.0  # re-read theme at most once per minute
- 
+
 def get_theme_color() -> int:
     """Returns embed color integer matching user's active theme."""
     now = time.monotonic()
@@ -2203,9 +2216,9 @@ def get_theme_color() -> int:
     except:
         return 0x5865F2
 ```
- 
+
 ### 21.3 Path Cheatsheet
- 
+
 | What | How |
 |---|---|
 | Script JSON storage | `Path(getScriptsPath()) / "json" / "myfile.json"` |
@@ -2213,15 +2226,15 @@ def get_theme_color() -> int:
 | Theme files | `Path(getDataPath()) / "themes" / f"{name}.json"` |
 | Nighty main config | `Path(os.getenv("APPDATA")) / "Nighty Selfbot" / "nighty.config"` |
 | Script directory itself | `getScriptsPath()` |
- 
+
 ---
- 
+
 ## 22. Real Script Patterns — Quick Reference
- 
+
 Extracted from all production scripts analyzed.
- 
+
 ### 22.1 Send embed & restore private mode (the right way)
- 
+
 ```python
 async def send_embed_safely(channel_id, title, content):
     prev = getConfigData().get("private")
@@ -2231,9 +2244,9 @@ async def send_embed_safely(channel_id, title, content):
     finally:
         updateConfigData("private", prev)
 ```
- 
+
 ### 22.2 Config migration (add new keys to existing files)
- 
+
 ```python
 def load_config():
     default = {"enabled": True, "log_deleted": True, "log_edited": True}
@@ -2248,9 +2261,9 @@ def load_config():
             cfg[key] = val
     return cfg
 ```
- 
+
 ### 22.3 Private mode toggle in forwardEmbedMethod (message_counter.py pattern)
- 
+
 ```python
 async def send_embed_safely(channel_id, content, title):
     current_private = getConfigData().get("private")
@@ -2260,14 +2273,14 @@ async def send_embed_safely(channel_id, content, title):
     finally:
         updateConfigData("private", current_private)
 ```
- 
+
 ### 22.4 Script-level global state
- 
+
 ```python
 # Mutable state accessible from all nested functions
 # Use a dict (not simple variables) so inner functions can mutate it
 state = {"is_loading": False, "data": {}}
- 
+
 def do_something():
     if state["is_loading"]:
         return
@@ -2277,9 +2290,9 @@ def do_something():
     finally:
         state["is_loading"] = False
 ```
- 
+
 ### 22.5 Webhook self-healing (auto-recreate on failure)
- 
+
 ```python
 async def send_with_healing(webhook_url, dest_channel_id, embed, config):
     """Tries to send; recreates webhook if it fails."""
@@ -2298,20 +2311,20 @@ async def send_with_healing(webhook_url, dest_channel_id, embed, config):
             save_config(config)
             await run_in_thread(send_webhook_embed, new_url, embed)
 ```
- 
+
 ---
- 
+
 ## 23. Additional Events
- 
+
 Events confirmed from real scripts:
- 
+
 | Event | Parameters | Notes |
 |---|---|---|
 | `on_bulk_message_delete` | `messages` | List of (partially cached) Message objects |
 | `on_voice_state_update` | `member, before, after` | `before`/`after` are `VoiceState` objects |
- 
+
 ### on_bulk_message_delete
- 
+
 ```python
 @bot.listen("on_bulk_message_delete")
 async def bulk_handler(messages):
@@ -2322,9 +2335,9 @@ async def bulk_handler(messages):
     # messages not in cache will have empty content/author
     print(f"Bulk delete: {len(messages)} total, {len(cached)} cached", type_="INFO")
 ```
- 
+
 ### on_voice_state_update patterns
- 
+
 ```python
 @bot.listen("on_voice_state_update")
 async def vc_handler(member, before, after):
@@ -2337,7 +2350,7 @@ async def vc_handler(member, before, after):
     moved   = after.channel  is not None and before.channel is not None and after.channel != before.channel
     muted   = after.self_mute and not before.self_mute
     deafened = after.self_deaf and not before.self_deaf
- 
+
     if joined:
         print(f"Joined VC: {after.channel.name}", type_="INFO")
     elif left:
@@ -2345,41 +2358,41 @@ async def vc_handler(member, before, after):
     elif moved:
         print(f"Moved: {before.channel.name} → {after.channel.name}", type_="INFO")
 ```
- 
+
 ---
- 
+
 ## 16. Undocumented Globals — Extended (From Real Scripts)
- 
+
 This section documents globals confirmed from community and private scripts that don't appear in any official docs.
- 
+
 ### 16.1 addDRPCValue — Dynamic Rich Presence Values
- 
+
 Registers a callable as a named dynamic value usable in Discord Rich Presence (DRPC) status strings.
- 
+
 ```python
 # Signature
 addDRPCValue(name: str, func: Callable[[], str]) -> None
- 
+
 # The function is called periodically by Nighty to refresh the value.
 # It MUST return a string (or empty string on error). Never raise inside it.
- 
+
 def my_value() -> str:
     return "some dynamic text"
- 
+
 addDRPCValue("my_key", my_value)
 # → user can now use {my_key} in their rich presence template
 ```
- 
+
 **Rules:**
 - The function is called synchronously — keep it fast (no network, no blocking I/O)
 - For async data, update a variable in a background task and return that variable in the getter
 - Returning `""` or `None` hides the field in the presence
 **Real-world pattern (background update + sync getter):**
- 
+
 ```python
 # In your script function:
 bot.my_cached_value = "loading..."
- 
+
 async def updater_loop():
     while True:
         try:
@@ -2388,19 +2401,19 @@ async def updater_loop():
         except:
             bot.my_cached_value = "error"
         await asyncio.sleep(30)
- 
+
 # Start background loop (guard against duplicate tasks on reload)
 if not hasattr(bot, "_my_task") or bot._my_task.done():
     bot._my_task = bot.loop.create_task(updater_loop())
- 
+
 def my_getter():
     return str(bot.my_cached_value)
- 
+
 addDRPCValue("my_key", my_getter)
 ```
- 
+
 **Confirmed DRPC value examples from community scripts:**
- 
+
 | Script | Value key | What it returns |
 |---|---|---|
 | VCDynamicValues | `vc_status` | `"Connected to voice:"` / `"Muted:"` / `"Disconnected:"` |
@@ -2411,18 +2424,18 @@ addDRPCValue("my_key", my_getter)
 | bunny_dynamic | `date_now` | `"saturday, june 28th, 2025"` |
 | bunny_dynamic | `time_now` | `"03:45 pm"` |
 | bunny_dynamic | `sound_now` | `"75%"` (Windows system volume) |
- 
+
 ### 16.2 getAppData() — App Info
- 
+
 Returns the current Nighty app's name, avatar URL, and banner URL.
- 
+
 ```python
 app_name, app_avatar_url, app_banner_url = getAppData()
 # → ("My App Name", "https://cdn.discordapp.com/...", "https://...")
 ```
- 
+
 ### 16.3 editNightyApp() — Edit App Appearance
- 
+
 ```python
 result = await editNightyApp(
     name="New App Name",
@@ -2430,61 +2443,61 @@ result = await editNightyApp(
     banner_url="https://example.com/banner.png"
 )
 # result = {"status": "success"} or {"status": "error", "message": "..."}
- 
+
 if result["status"] == "success":
     print("App updated", type_="SUCCESS")
 else:
     print(f"Failed: {result['message']}", type_="ERROR")
 ```
- 
+
 ### 16.4 reloadScripts() — Reload All Scripts
- 
+
 ```python
 # Reloads all scripts (equivalent to Nighty's "Reload Scripts" button)
 reloadScripts()
 ```
- 
+
 > Note: After calling this, your current script instance is destroyed. Any code after the call won't run.
- 
+
 ### 16.5 bot.loop.create_task() vs asyncio.ensure_future()
- 
+
 Both schedule a coroutine to run concurrently. In NightyScript, prefer `bot.loop.create_task()`:
- 
+
 ```python
 # Preferred — explicitly uses the bot's event loop
 bot.loop.create_task(my_coroutine())
- 
+
 # Also works
 asyncio.ensure_future(my_coroutine())
- 
+
 # For fire-and-forget from sync context (e.g. on startup)
 asyncio.run_coroutine_threadsafe(startup_routine(), bot.loop)
 ```
- 
+
 ### 16.6 asyncio.create_task() Inside Async Handlers
- 
+
 Inside `async def` functions, `asyncio.create_task()` works and is the idiomatic way to fire background work without awaiting:
- 
+
 ```python
 async def on_click():
     # Don't block the UI — fire and forget
     asyncio.create_task(do_long_operation())
- 
+
 async def do_long_operation():
     await asyncio.sleep(10)
     print("Done", type_="SUCCESS")
 ```
- 
+
 ### 16.7 bot.http.token — Raw Auth Token
- 
+
 Available for making raw Discord API requests that the library doesn't expose:
- 
+
 ```python
 headers = {
     "Authorization": bot.http.token,
     "Content-Type": "application/json"
 }
- 
+
 # Example: create a webhook manually
 import requests
 r = requests.post(
@@ -2496,61 +2509,61 @@ r = requests.post(
 webhook = r.json()
 webhook_url = f"https://discord.com/api/webhooks/{webhook['id']}/{webhook['token']}"
 ```
- 
+
 > **Security**: Never log or send `bot.http.token`. It's your full account token.
- 
+
 ### 16.8 bot.remove_command() / bot.remove_listener()
- 
+
 For safe script reloading, remove existing registrations before re-registering:
- 
+
 ```python
 # Remove a command (prevents "Command already exists" on reload)
 if bot.get_command("mycommand"):
     bot.remove_command("mycommand")
- 
+
 @bot.command(name="mycommand")
 async def mycommand(ctx):
     pass
- 
+
 # Remove a named listener
 if hasattr(bot, "my_listener_func"):
     bot.remove_listener(bot.my_listener_func, "on_voice_state_update")
- 
+
 async def my_listener(member, before, after):
     pass
- 
+
 bot.my_listener_func = my_listener
 bot.add_listener(my_listener, "on_voice_state_update")
 ```
- 
+
 ### 16.9 channel.history() — Message Iteration
- 
+
 ```python
 # Iterate channel history (newest first by default)
 async for msg in channel.history(limit=50):
     print(msg.content)
- 
+
 # Oldest first
 async for msg in channel.history(limit=100, oldest_first=True):
     pass
- 
+
 # Unlimited (careful — may take minutes on large channels)
 async for msg in channel.history(limit=None):
     pass
- 
+
 # After/before a specific message
 async for msg in channel.history(limit=50, before=some_message):
     pass
 ```
- 
+
 ### 16.10 bot.wait_for() — Event Waiting
- 
+
 Wait for a specific event with a condition:
- 
+
 ```python
 def check(reaction, user):
     return user.id == ctx.author.id and str(reaction.emoji) in ["✅", "❌"]
- 
+
 try:
     reaction, user = await bot.wait_for("reaction_remove", timeout=60.0, check=check)
     if str(reaction.emoji) == "✅":
@@ -2559,24 +2572,24 @@ try:
 except asyncio.TimeoutError:
     await ctx.send("Timed out.")
 ```
- 
+
 ---
- 
+
 ## 17. Advanced Patterns (From Real Scripts)
- 
+
 ### 17.1 Private Mode Guard
- 
+
 Multiple scripts use this pattern to temporarily disable private mode to ensure `forwardEmbedMethod` delivers the embed, then restore the original setting:
- 
+
 ```python
 async def send_embed_safe(channel_id, title, content):
     cfg = getConfigData()
     prev_private = cfg.get("private")
     prev_timer   = cfg.get("deletetimer")
- 
+
     updateConfigData("private", False)
     updateConfigData("deletetimer", 0)
- 
+
     try:
         msg = await forwardEmbedMethod(
             channel_id=channel_id,
@@ -2592,9 +2605,9 @@ async def send_embed_safe(channel_id, title, content):
         if prev_timer is not None:
             updateConfigData("deletetimer", prev_timer)
 ```
- 
+
 ### 17.2 Auto-Delete a Message After N Seconds
- 
+
 ```python
 async def send_and_autodelete(ctx, text, delay=5):
     msg = await ctx.send(text, silent=True)
@@ -2607,32 +2620,32 @@ async def send_and_autodelete(ctx, text, delay=5):
     asyncio.create_task(_delete())
     return msg
 ```
- 
+
 ### 17.3 Bot-State Variables via bot Attributes
- 
+
 Scripts that survive reloads store state on the `bot` object so it persists across reloads:
- 
+
 ```python
 # Guard: only initialize if not already set
 if not hasattr(bot, "my_state"):
     bot.my_state = {"counter": 0, "enabled": True}
- 
+
 # Guard background task from duplicating on reload
 if not hasattr(bot, "_my_bg_task") or bot._my_bg_task.done():
     bot._my_bg_task = bot.loop.create_task(background_loop())
 ```
- 
+
 ### 17.4 subprocess — Running System Commands
- 
+
 Confirmed working from `bunny_remote_control` and `bunny_dynamic_values`:
- 
+
 ```python
 import subprocess
 import asyncio
- 
+
 # Run a command hidden (no console window) — Windows only flag
 CREATE_NO_WINDOW = 0x08000000
- 
+
 async def run_powershell(script: str) -> str:
     loop = asyncio.get_event_loop()
     output = await loop.run_in_executor(None, lambda: subprocess.check_output(
@@ -2641,40 +2654,40 @@ async def run_powershell(script: str) -> str:
         stderr=subprocess.STDOUT
     ))
     return output.decode("utf-8", errors="ignore").strip()
- 
+
 # Usage
 volume = await run_powershell("(Get-AudioDevice -Playback).Volume")
- 
+
 # Open an app (Windows)
 os.system("start spotify:")
 os.system("start anydesk:")
- 
+
 # Shutdown/restart PC
 os.system("shutdown /s /t 5")   # shutdown in 5s
 os.system("shutdown /r /t 5")   # restart in 5s
 ```
- 
+
 ### 17.5 Reaction-Based Confirmation Flow
- 
+
 ```python
 @bot.command(name="confirm")
 async def confirm_cmd(ctx, *, args: str = ""):
     await ctx.message.delete()
- 
+
     prompt = await ctx.send(
         "Are you sure? React to confirm.\n✅ = Yes  ❌ = No",
         silent=True
     )
     await prompt.add_reaction("✅")
     await prompt.add_reaction("❌")
- 
+
     def check(reaction, user):
         return (
             user.id == bot.user.id
             and str(reaction.emoji) in ["✅", "❌"]
             and reaction.message.id == prompt.id
         )
- 
+
     try:
         reaction, _ = await bot.wait_for("reaction_remove", timeout=30.0, check=check)
         await prompt.delete()
@@ -2685,34 +2698,34 @@ async def confirm_cmd(ctx, *, args: str = ""):
     except asyncio.TimeoutError:
         await prompt.edit(content="Timed out — action cancelled.")
 ```
- 
+
 ### 17.6 Role & Member Operations
- 
+
 ```python
 # Get a guild
 guild = bot.get_guild(guild_id)
- 
+
 # Get a member (only works if member is cached)
 member = guild.get_member(user_id)
- 
+
 # Fetch a member (API call — always works, slower)
 member = await guild.fetch_member(user_id)
- 
+
 # Add/remove roles
 await member.add_roles(role, reason="via script")
 await member.remove_roles(role)
- 
+
 # Get role object
 role = guild.get_role(role_id)
- 
+
 # Iterate roles (highest to lowest by default)
 for role in reversed(guild.roles):
     if not role.is_default():
         print(role.name)
- 
+
 # Edit role positions
 await guild.edit_role_positions({role_obj: new_position})
- 
+
 # Create role
 new_role = await guild.create_role(
     name="My Role",
@@ -2721,13 +2734,13 @@ new_role = await guild.create_role(
     hoist=True,
     mentionable=False
 )
- 
+
 # Anti-rate-limit sleep between role mass operations
 await asyncio.sleep(0.6)
 ```
- 
+
 ### 17.7 Guild / Server Operations
- 
+
 ```python
 # Create text channel
 ch = await guild.create_text_channel(
@@ -2739,7 +2752,7 @@ ch = await guild.create_text_channel(
     category=cat_obj,
     position=0
 )
- 
+
 # Create voice channel
 vc = await guild.create_voice_channel(
     name="Voice",
@@ -2747,20 +2760,20 @@ vc = await guild.create_voice_channel(
     user_limit=0,       # 0 = unlimited
     category=cat_obj
 )
- 
+
 # Create category
 cat = await guild.create_category(
     name="CATEGORY",
     overwrites={},
     position=0
 )
- 
+
 # Edit guild
 await guild.edit(name="New Name", icon=icon_bytes)
- 
+
 # Fetch icon bytes (for cloning)
 icon_bytes = await guild.icon.read()
- 
+
 # Permission overwrites — map source to target roles
 overwrites = {}
 for principal, overwrite in src_channel.overwrites.items():
@@ -2772,28 +2785,28 @@ for principal, overwrite in src_channel.overwrites.items():
             if mapped_role:
                 overwrites[mapped_role] = overwrite
 ```
- 
+
 ### 17.8 File Export Pattern
- 
+
 Save a file to the scripts directory and optionally send it:
- 
+
 ```python
 import os
 import zipfile
 from pathlib import Path
 from datetime import datetime
- 
+
 def get_export_dir(subdir="exports") -> str:
     path = Path(getScriptsPath()) / subdir
     path.mkdir(parents=True, exist_ok=True)
     return str(path)
- 
+
 # Save HTML export
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 filepath = os.path.join(get_export_dir("html"), f"export_{timestamp}.html")
 with open(filepath, "w", encoding="utf-8") as f:
     f.write(html_content)
- 
+
 # Auto-compress if large
 file_size_mb = os.path.getsize(filepath) / (1024 * 1024)
 if file_size_mb > 10:
@@ -2802,23 +2815,23 @@ if file_size_mb > 10:
         zf.write(filepath, os.path.basename(filepath))
     os.remove(filepath)
     filepath = zip_path
- 
+
 # Send the file
 await ctx.send(
     f"Export: {file_size_mb:.2f} MB",
     file=discord.File(filepath, filename=os.path.basename(filepath))
 )
 ```
- 
+
 ### 17.9 Progress Bar Utility
- 
+
 ```python
 def progress_bar(current: int, total: int, width=10) -> str:
     pct = int((current / total) * 100) if total > 0 else 0
     filled = int((pct / 100) * width)
     bar = "█" * filled + "░" * (width - filled)
     return f"[{bar}] {pct}%"
- 
+
 # Usage with live message edit
 status = await ctx.send("Starting...")
 for i in range(100):
@@ -2827,22 +2840,22 @@ for i in range(100):
         await status.edit(content=f"Processing... {progress_bar(i, 100)}")
 await status.edit(content="Done ✅")
 ```
- 
+
 ### 17.10 Smart Message Delete (Try Own Messages if No Perms)
- 
+
 ```python
 async def smart_clear(channel, limit: int):
     to_delete = []
     my_messages = []
- 
+
     async for msg in channel.history(limit=limit):
         to_delete.append(msg)
         if msg.author.id == bot.user.id:
             my_messages.append(msg)
- 
+
     deleted = 0
     has_perms = True
- 
+
     for msg in to_delete:
         try:
             await msg.delete()
@@ -2851,7 +2864,7 @@ async def smart_clear(channel, limit: int):
         except:
             has_perms = False
             break
- 
+
     # Fallback: only delete own messages if no mod perms
     if not has_perms:
         deleted = 0
@@ -2862,45 +2875,45 @@ async def smart_clear(channel, limit: int):
                 await asyncio.sleep(1.0)
             except:
                 pass
- 
+
     return deleted
 ```
- 
+
 ### 17.11 DM Channel Access
- 
+
 ```python
 # Get/create DM channel with a user
 user = await bot.fetch_user(user_id)
 dm_channel = await user.create_dm()
- 
+
 # Send to DM
 await dm_channel.send("Hello!")
- 
+
 # Read DM history
 async for msg in dm_channel.history(limit=50):
     print(msg.content)
 ```
- 
+
 ### 17.12 Import discord Inside Script (Exception to the Rule)
- 
+
 The `ui_server_cloner.py` script does `import discord` **inside** the script function body. This appears to work in some versions of Nighty because the import resolves to the already-loaded `discord.py-self` module without creating a conflict. However, it's not officially supported and may break. Prefer using the globally injected `discord.*` objects.
- 
+
 ```python
 # This MAY work (seen in server_cloner.py)
 def my_script():
     import discord  # ← inside function, not at module level
     ...
- 
+
 # This will CRASH (at module level)
 import discord     # ← DO NOT DO THIS
 ```
- 
+
 ---
- 
+
 ## 18. Additional Imports Confirmed Working
- 
+
 From analysis of the submitted scripts:
- 
+
 ```python
 import os            # ✅ file system, env vars, os.system()
 import sys           # ✅ sys.executable, sys.argv (for restarts)
@@ -2925,9 +2938,9 @@ from datetime import datetime, timedelta, timezone  # ✅
 from pathlib import Path   # ✅
 from base64 import b64encode  # ✅ (used in HalfToken script)
 ```
- 
+
 ### Confirmed NOT working / risky
- 
+
 ```python
 import discord       # ❌ at module level — crashes
 import nighty        # ❌ — crashes
@@ -2937,15 +2950,15 @@ import pydub         # ❌ not in env
 from comtypes import ...  # ⚠️ Windows-only, requires comtypes installed separately
 from pycaw import ...     # ⚠️ Windows-only, used for audio control
 ```
- 
+
 ---
- 
+
 ## 19. UI Scripting — Additional Patterns
- 
+
 ### 19.1 Stateful UI with dict (Pattern from server_cloner)
- 
+
 For complex UIs that need to track multiple states without global variables, use a `state` dict:
- 
+
 ```python
 def my_script():
     state = {
@@ -2953,10 +2966,10 @@ def my_script():
         "log_lines": [],
         "source_id": None,
     }
- 
+
     tab = Tab(name="My Tool", icon="convert", title="My Tool")
     # ... build UI ...
- 
+
     async def on_start():
         if state["running"]:
             return
@@ -2964,7 +2977,7 @@ def my_script():
         start_btn.loading  = True
         start_btn.disabled = True
         stop_btn.visible   = True
- 
+
         try:
             await do_work(state)
         finally:
@@ -2972,24 +2985,24 @@ def my_script():
             start_btn.loading   = False
             start_btn.disabled  = False
             stop_btn.visible    = False
- 
+
     def on_stop():
         state["running"] = False
         status_text.content = "Stopping..."
- 
+
     start_btn.onClick = on_start
     stop_btn.onClick  = on_stop
- 
+
     tab.render()
 ```
- 
+
 ### 19.2 Live Log Output in UI
- 
+
 Stream log lines into a `UI.Text` element:
- 
+
 ```python
 MAX_LOG = 80
- 
+
 def log(message: str, level: str = "info"):
     prefix = {"info": "[INFO]", "ok": "[ OK ]", "warn": "[WARN]", "error": "[ERR ]"}.get(level, "[INFO]")
     state["log_lines"].append(f"{prefix}  {message}")
@@ -2997,9 +3010,9 @@ def log(message: str, level: str = "info"):
         state["log_lines"] = state["log_lines"][-MAX_LOG:]
     log_output.content = "\n".join(state["log_lines"])
 ```
- 
+
 ### 19.3 Disabling/Enabling Elements During Operations
- 
+
 ```python
 async def on_submit():
     # Lock UI during operation
@@ -3018,9 +3031,9 @@ async def on_submit():
         submit_btn.disabled  = False
         input_field.disabled = False
 ```
- 
+
 ### 19.4 Input Validation Pattern
- 
+
 ```python
 def validate_server_id(value: str, input_el) -> bool:
     if not value or not value.strip().isdigit():
@@ -3030,14 +3043,14 @@ def validate_server_id(value: str, input_el) -> bool:
     input_el.invalid = False
     input_el.error_message = None
     return True
- 
+
 # Wire to onInput for real-time feedback
 def on_id_input(value):
     state["server_id"] = value.strip() if value else None
     server_input.invalid = False  # reset on any change
- 
+
 server_input.onInput = on_id_input
- 
+
 # Validate on submit
 async def on_submit():
     if not validate_server_id(server_input.value, server_input):
@@ -3045,11 +3058,11 @@ async def on_submit():
         return
     # ... proceed
 ```
- 
+
 ### 19.5 Dynamic Select Population
- 
+
 Populate a `UI.Select` from bot data at runtime:
- 
+
 ```python
 # Load servers into a select
 server_items = [{"id": "placeholder", "title": "Select a server"}]
@@ -3059,7 +3072,7 @@ for guild in bot.guilds:
         "title": guild.name,
         "iconUrl": guild.icon.url if guild.icon else "https://cdn.discordapp.com/embed/avatars/0.png"
     })
- 
+
 server_select = card.create_ui_element(
     UI.Select,
     label="Server",
@@ -3068,7 +3081,7 @@ server_select = card.create_ui_element(
     mode="single",
     full_width=True
 )
- 
+
 # Then update a dependent select when server changes
 async def on_server_select(selected):
     if not selected or selected[0] == "placeholder":
@@ -3080,12 +3093,12 @@ async def on_server_select(selected):
         {"id": str(ch.id), "title": f"#{ch.name}"}
         for ch in guild.text_channels
     ]
- 
+
 server_select.onChange = on_server_select
 ```
- 
+
 ### 19.6 UI.Text as Live Log — Color Coding
- 
+
 ```python
 def set_status(message: str, status: str = "info"):
     color_map = {
@@ -3096,16 +3109,202 @@ def set_status(message: str, status: str = "info"):
     }
     status_text.content = message
     status_text.color   = color_map.get(status, "#6b7280")
- 
+
 # Usage
 set_status("Loading...", "info")
 set_status("Done!", "success")
 set_status("No results found", "warning")
 set_status("API error", "error")
 ```
- 
+
 ---
- 
-*Documentation compiled from [docs.nighty.one](https://docs.nighty.one), [github.com/aboveproof/nighty-docs](https://github.com/aboveproof/nighty-docs), [github.com/ThatDudePyro/UI-Scripting-Docs](https://github.com/ThatDudePyro/UI-Scripting-Docs/blob/main/Documentation%20v1.md), [github.com/ThatDudePyro/Nighty-Scripts](https://github.com/ThatDudePyro/Nighty-Scripts), [github.com/simnJS/nighty-scripts](https://github.com/simnJS/nighty-scripts), [github.com/gvvq/script](https://github.com/gvvq/script), official `customThemesV2Builder` by nes@nighty.one, and private scripts: bunny_backup_manager, bunny_checkhost, bunny_tools, bunny_dynamic_values, bunny_starter, ui_admin_panel, ui_role_manager, ui_vc_monitor, ui_server_cloner, utility_clear, utility_html, utility_ip_lookup, utility_remote_control, Half_Token, nighty_custom_settings.*
- 
+
+## 24. Slash Command Framework — nighty-slash-api
+
+A community library (separate from `exec_slash`, section 9) that lets a NightyScript register **real, first-party Discord slash commands** — options, subcommand groups, context menus, autocomplete, ephemeral replies — through Nighty's own bot application, without a bot token, without a second gateway connection, and without touching the Discord Developer Portal.
+
+> **Disclaimer**: unofficial community tooling. Not affiliated with or endorsed by Nighty or Discord, and does not include or redistribute Nighty — bring your own licensed copy. Nighty is a Discord selfbot; automating a user account can violate Discord's Terms of Service. Use at your own risk, on your own account.
+
+### 24.1 exec_slash vs nighty-slash-api
+
+These solve opposite problems — don't conflate them:
+
+| | `exec_slash` (Section 9) | `nighty-slash-api` (this section) |
+|---|---|---|
+| Direction | **Invokes** an existing slash command belonging to another bot | **Registers** a new slash command belonging to Nighty's own bot app |
+| Needs a bot app ID | Yes — target bot's application ID | No — uses Nighty's built-in `bot_app` |
+| Visible to channel | Execution is visible as if you typed it | Normal — appears as Nighty's own `/command` |
+| Use case | "Trigger `/play` on the music bot" | "Give my script its own `/roll` command" |
+
+### 24.2 How It Works
+
+```
+your script                        Nighty                       Discord
+───────────                        ──────                       ───────
+@slash.command()   ──register──▶   bot_app.tree   ──sync──▶   /command registered
+                                        ▲                            │
+async def handler(ctx)  ◀───────────────┴──────── interaction ───────┘
+```
+
+Nighty runs a bot application alongside your user account — it's where `/help` and `/embed` come from — and exposes its application-command tree to scripts. `nighty-slash-api` wraps that tree in a decorator-based API.
+
+Two separate operations, kept deliberately apart:
+
+- **Registering** attaches your handler to the tree. Happens on every script load. Costs nothing — no network call.
+- **Syncing** tells Discord the command exists. Only needed when a *definition* changes: a name, a description, or an option. Editing what a command *does* (the handler body) needs no sync at all.
+
+Hand-rolled slash-command code that conflates the two ends up syncing on every restart. This library fingerprints definitions so it doesn't.
+
+### 24.3 Requirements
+
+- **Nighty 2.3+** — specifically a build that exposes `bot_app` and `app_commands` to scripts.
+- Nothing else. The framework itself is standard library only: `asyncio`, `functools`, `hashlib`, `inspect`, `json`, `traceback`, `pathlib`.
+
+On an older build, the script logs one line saying so and the rest of the script keeps working — nothing else breaks.
+
+### 24.4 Features
+
+- **Options from your function signature** — annotate a parameter, it becomes a typed Discord option. Give it a default, it becomes optional.
+- **Fingerprinted autosync** — hashes every definition (names, descriptions, option name/type/required) and calls Discord only when the hash changes. A Nighty restart with unchanged commands performs zero API calls.
+- **A `ctx` that behaves** — `send()` works before or after `defer()`, becomes a follow-up automatically instead of raising "interaction already acknowledged", and inherits the `ephemeral` flag you deferred with.
+- **Subcommand groups** — `slash.group("notes", …)` gives you `/notes add`, `/notes list`.
+- **Context menus** — right-click → Apps, same decorator style.
+- **Reload-safe** — re-registering a name replaces it instead of raising a duplicate-command error, so saving your script mid-session just works.
+- **Never touches Nighty's own commands** — tracks only the names it registered itself, so `clear` can't delete `/help` out from under you.
+- **Protected commands** — mark management commands so `clear` leaves them alone rather than deleting its own way back.
+- **Errors are contained** — a raising handler is caught, logged with a traceback, and reported to the user ephemerally. Never takes the script down.
+- **Degrades gracefully** — on a Nighty build without `bot_app` it logs one line and the rest of the script keeps working.
+
+Full API reference (not reproduced here): `SLASH_API.md` in the library's repo.
+
+### 24.5 Quick Start
+
+1. Copy `slash_api.py` into the Nighty scripts folder and enable it.
+2. Type `/ping` in Discord.
+
+The included examples (`/ping`, `/roll`, `/echo`, `/serverinfo`, `/slow`, `/notes add`, `/notes list`) register and sync themselves on first load.
+
+To use it inside your own script, copy everything between the `░░ SLASH API START ░░` and `░░ SLASH API END ░░` markers into the top of the `@nightyScript` function, then write commands below it:
+
+```python
+@nightyScript(name="My Script", author="you", description="...", usage="<p>mine")
+def my_script():
+    """..."""
+
+    # ---- paste the SLASH API block here ----
+
+    @slash.command(description="Roll a die")
+    async def roll(ctx, sides: int = 6):
+        await ctx.send(f"You rolled {random.randint(1, sides)}")
+
+    slash.autosync()      # last line: syncs only if definitions changed
+
+my_script()
+```
+
+### 24.6 Writing Commands
+
+#### Options
+
+```python
+@slash.command(description="Repeat something back",
+               describe={"text": "What to repeat", "private": "Only you see it"})
+async def echo(ctx, text: str, private: bool = False):
+    await ctx.send(text, ephemeral=private)
+```
+
+`str`, `int`, `float`, `bool` map to Discord's option types. A parameter with a default is optional — Discord requires required options to come first, so order the signature that way.
+
+#### Slow work — defer inside 3 seconds
+
+Discord kills any interaction not answered within 3 seconds:
+
+```python
+@slash.command(description="Fetch something slow")
+async def fetch(ctx, url: str):
+    await ctx.defer(ephemeral=True)          # 3s → 15 minutes
+    data = await get_json(url)
+    await ctx.send(f"Got {len(data)} rows")  # inherits ephemeral=True
+```
+
+#### Subcommand groups
+
+```python
+notes = slash.group("notes", "Keep quick notes")
+
+@notes.command(name="add", description="Add a note")
+async def notes_add(ctx, text: str):
+    ...
+```
+
+#### Context menus
+
+```python
+@slash.menu("Count words", target="message")
+async def count_words(ctx, message):
+    await ctx.send(f"{len(message.content.split())} words.", ephemeral=True)
+```
+
+#### Errors
+
+```python
+@slash.error
+async def on_error(ctx, exc):
+    await ctx.send(f"Something broke: `{exc}`", ephemeral=True)
+```
+
+### 24.7 Syncing
+
+`slash.autosync()` goes as the last line of the script. It fingerprints every definition (SHA-256 over names, descriptions, and option name/type/required), compares against the last successful sync stored in `json/slashapi_state.json`, and calls Discord only on a change.
+
+| Scenario | Syncs |
+|---|---|
+| First run | 1 |
+| Nighty restart, nothing changed | 0 |
+| Description or option edited | 1 |
+| Handler body edited | 0 |
+
+If a sync fails, the fingerprint is **not** saved — it retries next load rather than silently giving up.
+
+#### Manual control
+
+Every one of these exists as both a prefix and a slash command:
+
+| Prefix | Slash | Does |
+|---|---|---|
+| `<p>slashapi status` | `/slashapi status` | Is anything out of sync? |
+| `<p>slashapi sync` | `/slashapi sync` | Force a publish now |
+| `<p>slashapi list` | `/slashapi list` | What this script registered |
+| `<p>slashapi clear` | `/slashapi clear confirm:True` | Unregister this script's commands |
+
+### 24.8 Repository Layout
+
+```
+slash_api.py             The framework + runnable examples.
+                          Paste-in block sits between the ░░ markers.
+SLASH_API.md              Full API reference: every decorator, ctx method, gotcha.
+```
+
+### 24.9 Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Command doesn't appear | Global commands can take up to an hour to propagate the first time. Pass `guild=` while developing to register into one server instantly, then `Ctrl+R` in Discord — the client caches the command list. |
+| "The application did not respond" | Handler took longer than 3 seconds without calling `await ctx.defer()`. |
+| `CommandAlreadyRegistered` | Another script already owns that name. The API removes its own previous registration but can't see other scripts' commands. |
+| 400 on sync | A command name has spaces or capitals, a description exceeds 100 characters, or an optional option precedes a required one. |
+| Reply came out public | Pass `ephemeral=True` to the first `send()`, or to `defer()`. |
+| Nighty's own commands vanished | Something bulk-synced the whole tree — this library only ever removes names it registered itself; check other scripts. |
+| "This Nighty build does not expose `bot_app`" | Build predates script access to the command tree. Everything else in the script still runs. |
+
+### 24.10 Known Limits
+
+- A script can only manage its own commands. If several scripts each call `sync()`, that's several syncs — coordinating them needs engine-level support.
+- Nothing prevents two scripts registering the same command name.
+- `@slash.menu`'s `target` argument is currently descriptive; `discord.py` infers message vs. user from the handler's second parameter annotation.
+
+---
+
+*Documentation compiled from [docs.nighty.one](https://docs.nighty.one), [github.com/aboveproof/nighty-docs](https://github.com/aboveproof/nighty-docs), [github.com/ThatDudePyro/UI-Scripting-Docs](https://github.com/ThatDudePyro/UI-Scripting-Docs/blob/main/Documentation%20v1.md), [github.com/ThatDudePyro/Nighty-Scripts](https://github.com/ThatDudePyro/Nighty-Scripts), [github.com/simnJS/nighty-scripts](https://github.com/simnJS/nighty-scripts), [github.com/gvvq/script](https://github.com/gvvq/script), official `customThemesV2Builder` by nes@nighty.one, and private scripts: bunny_backup_manager, bunny_checkhost, bunny_tools, bunny_dynamic_values, bunny_starter, ui_admin_panel, ui_role_manager, ui_vc_monitor, ui_server_cloner, utility_clear, utility_html, utility_ip_lookup, utility_remote_control, Half_Token, nighty_custom_settings, and the community `nighty-slash-api` project (unofficial, unaffiliated).*
+
 *Extended with patterns, caveats, undocumented APIs, corrected cell structures, and real-world examples not present in original sources.*
