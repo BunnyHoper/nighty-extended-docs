@@ -30,6 +30,7 @@
 22. [Real Script Patterns — Quick Reference](#22-real-script-patterns--quick-reference)
 23. [Additional Events](#23-additional-events)
 24. [Slash Command Framework — nighty-slash-api](#24-slash-command-framework--nighty-slash-api)
+25. [Custom Features Tab — No-Code Automation](#25-custom-features-tab--no-code-automation)
 ---
 
 ## 1. What Is NightyScript?
@@ -3305,6 +3306,190 @@ SLASH_API.md              Full API reference: every decorator, ctx method, gotch
 
 ---
 
+## 25. Custom Features Tab — No-Code Automation
+
+Separate system from NightyScript (Sections 1-24). No Python. Built entirely in Nighty's UI: **Custom Features Tab**. Confirmed new in Nighty 2.3, fully absent from prior docs versions — verified against `docs.nighty.one/custom-features-tab/*` on 2026-08-10.
+
+> **Don't confuse with NightyScript.** Sections 1-24 = write Python, load as `.py` script. Section 25 = point-and-click builder inside Nighty's own UI, no code file at all. Both can coexist: a Custom Feature can even call `Run Slash Command` on commands your own `nighty-slash-api` script registered (Section 24).
+
+### 25.1 Core model — five parts, one sentence
+
+A Custom Feature = **when this happens, check a few things, then do something.**
+
+Built and executed in this exact order — first failure anywhere stops the whole run:
+
+| N | Part | Purpose |
+|---|---|---|
+| 1 | **Event** | What triggers it — message, join, timer, another feature |
+| 2 | **Limits** | How often it's allowed to run |
+| 3 | **Filters** | Broad "where/who" bouncer-at-the-door checks |
+| 4 | **Conditions** | Detailed checks — only what you want gets past |
+| 5 | **Actions** | What actually happens |
+
+`Event → Limits → Filters → Conditions → Actions`
+
+### 25.2 Events & parameters
+
+Every Discord happening (message sent/edited/deleted, reaction, member join/leave, role change, nickname change, channel created, username/avatar change, etc.) arrives at Nighty as an **event**, carrying **parameters** — structured data about what happened. Parameters are containers of **details** you pick via an Expression Builder (never typed by hand).
+
+Built-in parameters on a typical **New Message** event:
+
+| Parameter | What it is |
+|---|---|
+| `message` | The message itself |
+| `user` | Sender — general Discord account |
+| `channel` | Where sent (server channel, DM, or group DM) |
+| `guild` | Server (only if not a DM) — "guild" = "server" |
+| `member` | Sender as a member of that server (only if not a DM) |
+| `me` | Your own account — always present on every event |
+
+**`user` vs `member`** — same person, different scope. `user`: username, avatar, ID, mention — always available, everywhere. `member`: nickname, roles, join date, kick/ban/timeout — only exists inside a server, never in DMs.
+
+**`channel` vs `server_channel` vs `group_channel`** — `channel` is the safe general choice (works in servers, DMs, group DMs); `server_channel` adds topic/category/server-only settings; `group_channel` is group-DM-specific.
+
+**`message` vs `message_before_edit` vs `message_replied_to`** — on a Message Edit event, `message` is the new version, `message_before_edit` the old one; `message_replied_to` is the older message being replied to, only present if the message is a reply.
+
+**Before/after pairs on change events:** `old_nick`/`new_nick`, `old_name`/`new_name`, `old_topic`/`new_topic`, `member_before_update`/`member`, `user_before_update`/`user`.
+
+**Two events aren't Discord-native:**
+
+| Event | Fires when |
+|---|---|
+| **Repeat Action** | On a timer you set ("every 60 seconds") — no Discord parameters at all, only `me` |
+| **Custom Feature** | Triggered on purpose by another Custom Feature, which decides what parameters get handed over |
+
+**Availability rule:** not every parameter exists on every event — a DM event has no `guild`/`member`. If a feature "does nothing" in DMs but works in servers, it's almost always using `guild` or `member` where `user`/`channel` would have worked instead.
+
+### 25.3 Custom parameters
+
+When the event doesn't hand you what you need (e.g. **Repeat Action** has zero Discord parameters, but you need a specific channel to post in), add a **custom parameter**: type (what kind of Discord object), name, description ("refers to"), and **availability**.
+
+**Availability = when Nighty fetches it from Discord**, in three gates:
+
+| Setting | Fetched | Usable in |
+|---|---|---|
+| **Everywhere** | On every single event, always | Filters, Conditions, Actions |
+| **Conditions and actions** | Only if filters passed | Conditions, Actions |
+| **Actions only** | Only if filters AND conditions passed | Actions |
+
+Rule: **pick the latest option that still works.** A parameter fetched "everywhere" on a busy server costs one Discord API request per event even for the 99% you discard; fetched "actions only" it costs one request only for events that make it all the way through. Custom parameters can **never** be used in filters (filters run before any custom parameter is fetched). Discord API requests count against rate limits and are throttled by Nighty's internal safety checks regardless. A wrong ID gets abandoned after 3 failed fetch attempts — fix the ID, then restart Nighty to clear the failure count.
+
+Exception: a **Custom Feature** event's handed-over parameters arrive pre-loaded — no fetch, no ID needed.
+
+### 25.4 Execution limits
+
+Two independent brake types, usable together:
+
+- **Global limit**: `X times per Y seconds` for the feature as a whole, regardless of who/where. Default and recommended floor: **1 per 1 second**. Rolling window, not clock-aligned.
+- **Parameter limit**: same idea but Nighty keeps a **separate counter per distinct value** of a chosen parameter (`user`, `guild`, `channel`, `role`, ...) — e.g. limit on `user` gives every person their own private cooldown, so Anna hitting hers doesn't block Ben. `me` can never be used for a limit (there's only one of you).
+- **Time off**: switching the "per Y seconds" part off turns a limit into a fixed **total budget** ("3 times, ever") instead of a cooldown — useful for "welcome each member exactly once" (parameter limit on `member`, time off).
+- **A trigger only burns a limit if actions actually ran.** Events that get filtered/condition-blocked before reaching any action cost nothing.
+- **Limits reset** on: editing the feature, toggling it off/on, renaming it, or restarting Nighty. Counters live in memory only, not on disk.
+- If the limited parameter isn't present on a given event (e.g. limit on `guild`, event is a DM), that specific limit is simply skipped for that run — other limits (esp. the global one) still apply.
+
+### 25.5 Filters
+
+First layer of narrowing — the "bouncer at the door." Run before conditions, before any action, and are **all-or-nothing**: every filter added must pass, one "no" stops the feature with nothing counted against execution limits. Filters can only see the event's **own built-in parameters** — never custom parameters (those aren't fetched yet).
+
+- **ID Whitelist** — only listed IDs pass, everything else blocked.
+- **ID Blacklist** — listed IDs blocked, everything else passes.
+
+**The #1 rule: always add "Ignore self."** Without it, a feature that replies to messages will reply to its own reply, forever — an infinite loop that spams (and rate-limits) your account. "Only self" is the opposite (fires only on your own messages, for personal trigger-commands) but does **not** protect against the loop — with "Only self" your *conditions* must be the thing that keeps the feature from matching its own output (e.g. trigger on exact `!ping`, reply `pong` — safe; trigger on message *containing* `hello`, reply `hello there` — loops).
+
+**Missing-parameter behavior** (e.g. filter checks `guild` on a DM event) follows one consistent rule: **Only/Whitelist filters block when the parameter is missing; Ignore/Blacklist filters allow.** So a server ID whitelist silently blocks all DMs, while a server ID blacklist silently allows all DMs through unfiltered on that check. To support both servers and DMs, filter on `channel` ID (exists everywhere) instead of `guild`/`server_channel`, or use a "Channel Type" condition.
+
+### 25.6 Conditions
+
+The detailed inspection after filters. Conditions live inside a **condition collection**, which bundles: **My Values** (see 25.7), the **conditions** themselves, **If met** actions, and **Otherwise** actions. A feature can have multiple collections, checked top to bottom.
+
+- Default: all conditions must pass (**AND** connector); toggle to **OR** to require just one.
+- **Groups**: up to **two groups per collection**, each with its own AND/OR connector, plus a connector between the two groups — this is what lets you express `(A or B) and C` style logic that a single flat list can't. Trick: say the rule in plain English, put brackets where you'd naturally pause — each bracket becomes a group.
+- A condition that errors (e.g. checks a message that doesn't exist) counts as **not passed**, logged.
+- **If met / Otherwise** (advanced): each side runs its own action list, then chooses what happens next:
+  - After **If met**: `Continue` (default, next collection) / `Continue to final actions` (skip remaining collections, run final actions) / `Stop` (end feature, final actions never run).
+  - After **Otherwise**: `Stop` (default, end feature) / `Continue` (proceed to next collection anyway).
+  - The action block **always runs** regardless of the chosen next-step — the setting only affects what happens *after*.
+  - This pattern implements command routers: collection 1 checks `!weather` → if met, reply and Stop; otherwise Continue to collection 2's `!time` check, etc.
+  - If-met/Otherwise actions that actually execute **do** count against execution limits, same as a normal run.
+
+### 25.7 My Values
+
+Per-run variables. Created inside a condition collection's **My Values** section: `name`, `type` (usually auto-detected), `value` (can be built from the live event, same as any expression). Computed **before that collection's conditions are checked**, and **regardless of whether they pass or fail** — so a My Value from collection 1 is available in every later collection, every If-met/Otherwise action, and the feature's final actions.
+
+Use `my`→`your_name` in any expression field to read one. To change an existing one, use the **Change one of My Values** action (can only modify a value that already exists — create it in a condition collection first, even if left empty).
+
+**Lifetime: exactly one run.** Reset to nothing on every new trigger — cannot be used as a persistent counter across runs. For state that must survive between runs, use the **Add ID Record** action instead.
+
+### 25.8 References
+
+A **reference** is how a filter/condition/action says *which* parameter instance to operate on — necessary because an event can carry several things of the same kind (e.g. a Message Edit event's `message`, `message_before_edit`, `message_replied_to` are three different messages; "message contains X" means something different pointed at each one). Actions needing two things (e.g. **Forward**: which message, which channel) ask for two references.
+
+**Action references**: some actions hand back a result usable by later actions in the same run (e.g. **Send Message** → the sent message; **Create Invite** → the invite). Two hard rules: only actions **below** the one that produced it can use it (order matters — it doesn't exist yet when earlier actions run), and it's **actions-only** — filters and conditions have already finished running by the time any action executes, so they can never see an action reference.
+
+### 25.9 Actions
+
+Run strictly **top to bottom**, each fully finishing before the next starts. If one action fails (e.g. deleting an already-deleted message), the error is logged and the rest of the list still runs — one broken step doesn't abort the feature. Slow actions (waiting, fetching, running a slash command) block everything below them until done — this is what makes the **Wait** action useful for sequencing (e.g. send a "cleaning up in 10s" notice, `Wait` 10s, then `Delete` it, using an exposed action ref from the Send Message step).
+
+### 25.10 Expressions
+
+A text-field block that gets replaced with real data when the feature runs. Built from:
+
+- **Values** — raw details from a parameter (e.g. `user`→`mention` inserted into a Reply so it correctly @-mentions whoever actually sent the triggering message). Freely mixable with plain typed text.
+- **Functions** — transform or derive from a value (e.g. `upper` on a name → `JOHNSMITH`). Functions can nest inside functions, evaluated innermost-first (e.g. fall back to username when nickname is empty, then uppercase the result).
+
+Gotchas: everything resolves to **text** once combined into a field (numbers included) — except **files** (avatars, attachments), which are handed over as real file objects only when a value is placed alone in a dedicated File input.
+
+### 25.11 Run Slash Command (Slash Command Responder)
+
+A special action that executes any slash command exactly as if typed manually — including third-party bot commands, same mechanism-level goal as `exec_slash` (Section 9) but built into the no-code UI instead of hand-rolled Python.
+
+Slash commands only exist in channels where the owning bot is present with permission, so the action needs a real channel to ask Discord *"what commands exist here?"* before it can offer a picker.
+
+**Recommended 4-step setup:**
+1. Add a **custom parameter** of type Channel pointing at a real channel where the command is known to work (copy the channel ID from Discord).
+2. Add **Run Slash Command**, set its "Refers to" to that channel parameter.
+3. Pick the command from the now-populated list and fill in options (avoids hand-typed command/option name typos).
+4. *(Optional)* Once configured, swap the reference to a different/dynamic channel (e.g. the event's `channel`) — the chosen command stays selected, only the destination changes.
+
+If the channel varies (not a fixed Repeat Action target), restrict with **Server/Channel ID Whitelist filters** to only the channels where that command actually exists — otherwise the feature attempts (and fails) the command everywhere the event fires, cluttering the log.
+
+Options accept full **expressions**, not just fixed text — e.g. a `/ban` reason built from `user`→`displayName`, a `/search` query from `message`→`content`, or an amount from a **My Value**.
+
+### 25.12 Safe mode
+
+Every new Custom Feature starts with **safe mode ON**. The feature runs its entire pipeline for real — event, limits, filters, conditions — but at the final action step, nothing is actually sent to Discord: no message, no delete, no ban. Instead you get a notification describing what *would* have happened.
+
+Workflow: build the feature with safe mode on, trigger it for real on Discord, confirm the notification fires exactly when expected and stays silent otherwise, **then** turn safe mode off. If safe mode is producing a stream of notifications, the feature is misconfigured (usually a missing "Ignore self" filter or over-loose conditions) — fix it before disabling safe mode, since that same volume of triggers would otherwise hit Discord for real.
+
+### 25.13 Quickstart pattern
+
+Minimal working feature: **New Message** event → **Ignore self** filter → conditions `message contains "hello"` AND `message mentions me` (default AND, defaults on If-met/Otherwise) → action **Reply** `"Hi there!"`. Test in safe mode first, verify the notification, then disable safe mode.
+
+Troubleshooting table:
+
+| Symptom | Likely cause |
+|---|---|
+| Doing nothing | A filter/condition is blocking it — or it's a DM and a server-only parameter (`guild`/`member`) was used |
+| Doing too much | Conditions too loose, or missing "Ignore self" |
+| Doing the wrong thing | A reference is pointed at the wrong parameter |
+
+Check the feature's **log** first — it records which value was empty, which ID failed to resolve, which action failed.
+
+### 25.14 Quick comparison — Custom Features Tab vs NightyScript
+
+| | Custom Features Tab (§25) | NightyScript (§1-24) |
+|---|---|---|
+| Written in | Point-and-click UI | Python |
+| Persistence of state across runs | **Add ID Record** action only (My Values are per-run) | Any: JSON files, `getConfigData`/`updateConfigData`, in-memory |
+| Calling other bots' slash commands | **Run Slash Command** action | `exec_slash` helper (§9) |
+| Registering your own slash commands | Not applicable | `nighty-slash-api` (§24) |
+| Custom UI dashboards | Not applicable | Tab/UI scripting API (§12) |
+| Best for | Quick reactive automations without writing code | Anything needing real logic, external APIs, custom UI, or persistent multi-step state |
+
+---
+
 *Documentation compiled from [docs.nighty.one](https://docs.nighty.one), [github.com/aboveproof/nighty-docs](https://github.com/aboveproof/nighty-docs), [github.com/ThatDudePyro/UI-Scripting-Docs](https://github.com/ThatDudePyro/UI-Scripting-Docs/blob/main/Documentation%20v1.md), [github.com/ThatDudePyro/Nighty-Scripts](https://github.com/ThatDudePyro/Nighty-Scripts), [github.com/simnJS/nighty-scripts](https://github.com/simnJS/nighty-scripts), [github.com/gvvq/script](https://github.com/gvvq/script), official `customThemesV2Builder` by nes@nighty.one, and private scripts: bunny_backup_manager, bunny_checkhost, bunny_tools, bunny_dynamic_values, bunny_starter, ui_admin_panel, ui_role_manager, ui_vc_monitor, ui_server_cloner, utility_clear, utility_html, utility_ip_lookup, utility_remote_control, Half_Token, nighty_custom_settings, and the community `nighty-slash-api` project (unofficial, unaffiliated).*
 
 *Extended with patterns, caveats, undocumented APIs, corrected cell structures, and real-world examples not present in original sources.*
+
+*Section 25 (Custom Features Tab) added 2026-08-10 from `docs.nighty.one/custom-features-tab/*` — a no-code automation system not covered in earlier revisions of this document.*
