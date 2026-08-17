@@ -2,6 +2,8 @@
 
 > Built from the complete official docs at [docs.nighty.one](https://docs.nighty.one) and [github.com/aboveproof/nighty-docs](https://github.com/aboveproof/nighty-docs), extended with deeper explanations, new patterns, caveats discovered through analysis, and practical examples beyond what the originals cover.
 
+> **Path note for whoever (or whatever) reads this next:** this file lives at the root of Nighty's own data folder — Windows: `%APPDATA%\Nighty Selfbot` (i.e. `C:\Users\<username>\AppData\Roaming\Nighty Selfbot\docs.md`). Don't hardcode a specific username from examples elsewhere in this doc — resolve `%APPDATA%\Nighty Selfbot` (or the platform equivalent) fresh on whatever machine you're actually running on. Scripts, `data/`, `data/scripts/`, `custom_features.json`, etc. all hang off that same root.
+
 ---
 
 ## Table of Contents
@@ -30,7 +32,7 @@
 22. [Real Script Patterns — Quick Reference](#22-real-script-patterns--quick-reference)
 23. [Additional Events](#23-additional-events)
 24. [Slash Command Framework — nighty-slash-api](#24-slash-command-framework--nighty-slash-api)
-25. [Custom Features Tab — No-Code Automation](#25-custom-features-tab--no-code-automation)
+25. [Custom Features](#25-custom-features)
 ---
 
 ## 1. What Is NightyScript?
@@ -475,6 +477,23 @@ async def edit_logger(before, after):
 await ctx.send("Hello world")
 await ctx.send("Silent message", silent=True)  # No notification ping
 ```
+
+### 8.1.5 ctx.nighty_send / ctx.nighty_help / ctx.nighty_command_help (added Nighty 2.3, confirmed via changelog — not covered elsewhere in this doc)
+
+Three extra context methods, distinct from `ctx.send`:
+
+```python
+# Styled message with an optional title and file, in Nighty's own look
+await ctx.nighty_send(content="Hello world", title="Optional Title", file=None)
+
+# Auto-generated command list/help embed
+await ctx.nighty_help(title="All commands", commands=bot.commands)
+
+# Help for one specific command
+await ctx.nighty_command_help(some_command)
+```
+
+The changelog doesn't specify exact parameter types beyond what's shown (`title: Optional[str]`, `file: Optional[discord.File]`, `commands: list[Command]`) — treat as confirmed-to-exist, details unverified beyond this.
 
 ### 8.2 forwardEmbedMethod — Rich Embeds
 
@@ -984,6 +1003,8 @@ def validate(value):
 inp.onInput = validate
 ```
 
+Full attribute set (confirmed against official docs, 2026-08-17): `label`, `placeholder`, `value`, `description`, `show_clear_button`, `invalid`, `disabled`, `readonly`, `required`, `full_width`, `error_message`, plus shared `margin`/`visible`. `disabled` and `readonly` weren't in the example above but are real, documented attributes.
+
 #### UI.Toggle
 
 ```python
@@ -999,6 +1020,8 @@ def on_toggle(checked):
 
 toggle.onChange = on_toggle
 ```
+
+Also has a `disabled` attribute (default `False`), confirmed against official docs.
 
 #### UI.Select
 
@@ -1022,9 +1045,11 @@ def on_change(selected):
 sel.onChange = on_change
 ```
 
+Full attribute set (confirmed against official docs, 2026-08-17) also includes: `description`, `loading`, `disabled`, `invalid`, `error_message` — none of which were in the examples this doc had before.
+
 #### UI.Table
 
-> **Cell structure note**: the official docs show a nested dict format but real scripts use flat dicts. Use the flat format shown below — it's what actually works.
+> **Cell structure note**: the official docs show a nested dict format (`{"text": {"text": ..., "subtext": ..., "imageUrl": ...}}`) but real scripts use flat dicts. Use the flat format shown below — it's what actually works. Also confirmed: `items_per_page` officially defaults to `50`, not the `20` used as an example below; `selectable` defaults to `False`.
 
 ```python
 table = card.create_ui_element(
@@ -1290,8 +1315,8 @@ await run_in_thread(send_webhook, webhook_url, embed)
 | `UI.Table.insert_rows(rows, position=)` | Undocumented method — confirmed working |
 | `UI.Table.delete_rows(row_ids)` | Undocumented method — confirmed working |
 | `table.rows = rows` (direct assign) | Reorders rows and triggers re-render |
-| `UI.Text` `weight` + `align` attrs | Not in official docs but real |
-| `UI.Image` full attribute set | `url`, `circle`, `shadow`, `rounded`, etc. |
+| `UI.Text` `weight` + `align` attrs | Confirmed **in** official docs (checked directly, 2026-08-17) — full attribute set is `content`, `size`, `weight`, `color`, `align`, `margin`, `visible`. Default `color` is `"#FFFFFF"`, not the `#d5e0e6` used as an example below |
+| `UI.Image` full attribute set | Confirmed **in** official docs — `url` (required), `alt`, `circle`, `shadow`, `width`, `height`, `rounded`, `fill_type`, `border_color`, `border_width`, `margin`, `visible` |
 | `bot_app` / `app_commands` (Nighty 2.3+) | Exposes the real slash-command tree to scripts — see [Section 24](#24-slash-command-framework--nighty-slash-api) |
 
 ### ❌ Confirmed NOT Working / Unsupported
@@ -3306,131 +3331,232 @@ SLASH_API.md              Full API reference: every decorator, ctx method, gotch
 
 ---
 
-## 25. Custom Features Tab — No-Code Automation
+## 25. Custom Features
 
-Separate system from NightyScript (Sections 1-24). No Python. Built entirely in Nighty's UI: **Custom Features Tab**. Confirmed new in Nighty 2.3, fully absent from prior docs versions — verified against `docs.nighty.one/custom-features-tab/*` on 2026-08-10.
+No-code automation system, separate from NightyScript (§1-24). Built entirely in Nighty's own UI. Mechanics below (§25.1-25.3, 25.5-25.9, 25.11-25.12) are condensed from `docs.nighty.one/custom-features-tab/*` (fetched directly, full page text — not the earlier WebFetch summaries, which were clipping quotes short). The filter/condition/action **catalogs** (§25.5, 25.7, 25.10) are the exception: the site explains how they work but never lists them exhaustively — those tables were reverse-engineered by decoding a live exported feature (a "kitchen sink" test feature exercising every option), cross-checked against the site wherever it does confirm a name (filters catalog, one confirmed condition-chip label, the parameter-type dropdown).
 
-> **Don't confuse with NightyScript.** Sections 1-24 = write Python, load as `.py` script. Section 25 = point-and-click builder inside Nighty's own UI, no code file at all. Both can coexist: a Custom Feature can even call `Run Slash Command` on commands your own `nighty-slash-api` script registered (Section 24).
+**On community-shared feature exports used as sources in §25.2-25.4, 25.9:** several facts below (event-ID strings, the action-reference naming mechanic, `httpRequestV2`/`parseHttpResponse`) come from decoding features shared by other people, not self-verified live exports — explicitly **not confirmed to actually work**, only decoded for their JSON shape. Two tells they may not be raw Nighty exports: some have alphabetically-sorted object keys (Nighty's own exports don't), and schema version varies (`_v: 1` on these vs `_v: 2` on every self-verified sample in this doc) — possibly an older Nighty version, possibly a community re-serialization tool. Treated as decent evidence for *shape*, not as confirmed-working examples.
 
 ### 25.1 Core model — five parts, one sentence
 
-A Custom Feature = **when this happens, check a few things, then do something.**
-
-Built and executed in this exact order — first failure anywhere stops the whole run:
+A Custom Feature = **when this happens, check a few things, then do something.** Built and executed in this exact order — first "no" anywhere stops the whole run:
 
 | N | Part | Purpose |
 |---|---|---|
-| 1 | **Event** | What triggers it — message, join, timer, another feature |
-| 2 | **Limits** | How often it's allowed to run |
-| 3 | **Filters** | Broad "where/who" bouncer-at-the-door checks |
-| 4 | **Conditions** | Detailed checks — only what you want gets past |
-| 5 | **Actions** | What actually happens |
+| 1 | Event | What triggers it — message, join, timer, another feature |
+| 2 | Limits | How often it's allowed to run |
+| 3 | Filters | Broad "where/who" bouncer-at-the-door checks |
+| 4 | Conditions | Detailed checks — only what you want gets past |
+| 5 | Actions | What actually happens |
 
 `Event → Limits → Filters → Conditions → Actions`
 
 ### 25.2 Events & parameters
 
-Every Discord happening (message sent/edited/deleted, reaction, member join/leave, role change, nickname change, channel created, username/avatar change, etc.) arrives at Nighty as an **event**, carrying **parameters** — structured data about what happened. Parameters are containers of **details** you pick via an Expression Builder (never typed by hand).
+Every event carries **parameters** — containers of details, picked via the Expression Builder, never typed by hand.
 
-Built-in parameters on a typical **New Message** event:
+Built-in on a typical New Message event: `message`, `user`, `channel`, `guild` (site says "guild" = "server" — Discord's own devs call servers guilds), `member`, `me` (always present, on every event, no exceptions).
 
-| Parameter | What it is |
-|---|---|
-| `message` | The message itself |
-| `user` | Sender — general Discord account |
-| `channel` | Where sent (server channel, DM, or group DM) |
-| `guild` | Server (only if not a DM) — "guild" = "server" |
-| `member` | Sender as a member of that server (only if not a DM) |
-| `me` | Your own account — always present on every event |
+**`user` vs `member`** — same person, different scope. `user`: the general Discord account — username, avatar, ID, mention — always available, everywhere. `member`: that user *inside one specific server* — nickname, roles, join date, kick/ban/timeout — only exists inside a server, never in DMs.
 
-**`user` vs `member`** — same person, different scope. `user`: username, avatar, ID, mention — always available, everywhere. `member`: nickname, roles, join date, kick/ban/timeout — only exists inside a server, never in DMs.
-
-**`channel` vs `server_channel` vs `group_channel`** — `channel` is the safe general choice (works in servers, DMs, group DMs); `server_channel` adds topic/category/server-only settings; `group_channel` is group-DM-specific.
+**`channel` vs `server_channel` vs `group_channel`** — `channel` is the safe general choice (works in servers, DMs, group DMs); `server_channel` adds topic/category/server-only settings, servers only; `group_channel` is group-DM-specific.
 
 **`message` vs `message_before_edit` vs `message_replied_to`** — on a Message Edit event, `message` is the new version, `message_before_edit` the old one; `message_replied_to` is the older message being replied to, only present if the message is a reply.
 
-**Before/after pairs on change events:** `old_nick`/`new_nick`, `old_name`/`new_name`, `old_topic`/`new_topic`, `member_before_update`/`member`, `user_before_update`/`user`.
+**Before/after pairs on change events**: `old_nick`/`new_nick`, `old_name`/`new_name`, `old_topic`/`new_topic`, `member_before_update`/`member`, `user_before_update`/`user`.
 
-**Two events aren't Discord-native:**
+**Availability rule**: not every parameter exists on every event — a DM event has no `guild`/`member`. A feature that works in servers but does nothing in DMs is almost always using `guild`/`member` where `user`/`channel` would have worked instead.
 
-| Event | Fires when |
-|---|---|
-| **Repeat Action** | On a timer you set ("every 60 seconds") — no Discord parameters at all, only `me` |
-| **Custom Feature** | Triggered on purpose by another Custom Feature, which decides what parameters get handed over |
+**Two non-Discord events**: **Repeat Action** fires on a timer ("every 60 seconds") — carries only `me`, zero Discord parameters. **Custom Feature** fires when another Custom Feature triggers it on purpose, with whatever parameters that feature decides to hand over — arrives pre-loaded, no fetch needed.
 
-**Availability rule:** not every parameter exists on every event — a DM event has no `guild`/`member`. If a feature "does nothing" in DMs but works in servers, it's almost always using `guild` or `member` where `user`/`channel` would have worked instead.
+**Confirmed literal `event` field values** (from decoded real features — the JSON's `event` string, dotted `category.name` form): `message.newMessage`, `message.messageDelete`, `global.repeatAction`. Others (edit, member join/leave, role/nickname change, etc.) almost certainly follow the same `category.camelCaseName` pattern but weren't seen in a decoded sample, so treat as inferred, not confirmed.
+
+**Repeat Action's timer, concretely:** the interval isn't a filter or a parameter — it lives in a top-level `extras: {"interval": N}` field on the feature object, sibling to `actions`/`conditions`/`filters`. Unit not confirmed from the one sample seen (`interval: 12` on a feature described as running periodically — plausibly minutes, unconfirmed).
 
 ### 25.3 Custom parameters
 
-When the event doesn't hand you what you need (e.g. **Repeat Action** has zero Discord parameters, but you need a specific channel to post in), add a **custom parameter**: type (what kind of Discord object), name, description ("refers to"), and **availability**.
+When the event doesn't hand you what you need (Repeat Action has nothing at all, but you need a specific channel to post in), add a custom parameter.
 
-**Availability = when Nighty fetches it from Discord**, in three gates:
+**Confirmed type dropdown** (from a live UI screenshot — "Select parameter type"), 5 options: `message`, `channel`, `server_channel`, `guild`, `member`.
 
-| Setting | Fetched | Usable in |
-|---|---|---|
-| **Everywhere** | On every single event, always | Filters, Conditions, Actions |
-| **Conditions and actions** | Only if filters passed | Conditions, Actions |
-| **Actions only** | Only if filters AND conditions passed | Actions |
+Setup asks for: the type, a name (namespace it for your future self — `general_channel`, not `chan2`), a description ("refers to"), and **availability**.
 
-Rule: **pick the latest option that still works.** A parameter fetched "everywhere" on a busy server costs one Discord API request per event even for the 99% you discard; fetched "actions only" it costs one request only for events that make it all the way through. Custom parameters can **never** be used in filters (filters run before any custom parameter is fetched). Discord API requests count against rate limits and are throttled by Nighty's internal safety checks regardless. A wrong ID gets abandoned after 3 failed fetch attempts — fix the ID, then restart Nighty to clear the failure count.
+**Availability = when Nighty fetches it from Discord**, three gates:
+
+| `fetchAt` | Label (site wording) | Fetched | Usable in |
+|---|---|---|---|
+| `0` | **Everywhere** | On every event, always | Filters, Conditions, Actions |
+| `1` | **Conditions and actions** | Only if filters passed | Conditions, Actions |
+| `2` | **Actions** | Only if filters AND conditions passed | Actions only |
+
+Rule: pick the latest option that still works — cuts wasted Discord API calls (site's example: 1,000 events/hr down to 5 requests using the latest-possible setting). Custom parameters can **never** be used in filters, regardless of this setting — filters run before any custom parameter has been fetched.
+
+A wrong ID gets **abandoned after 3 failed fetch attempts** (protects against a typo generating endless failed requests) — fix the ID, then restart Nighty to clear the failure count and let it retry.
 
 Exception: a **Custom Feature** event's handed-over parameters arrive pre-loaded — no fetch, no ID needed.
 
-### 25.4 Execution limits
+**The ID field name in `extraVars` depends on the parameter's type**, confirmed from multiple real samples: `channelId` for `channel`/`server_channel`, `guildId` for `guild`, `guildId` + `userId` together for `member` (needs both to identify a specific member of a specific server). Also seen: an `originalRef` field duplicating `ref` on at least one sample — purpose unconfirmed, possibly left over from renaming the parameter in the UI.
 
-Two independent brake types, usable together:
+### 25.4 References
 
-- **Global limit**: `X times per Y seconds` for the feature as a whole, regardless of who/where. Default and recommended floor: **1 per 1 second**. Rolling window, not clock-aligned.
-- **Parameter limit**: same idea but Nighty keeps a **separate counter per distinct value** of a chosen parameter (`user`, `guild`, `channel`, `role`, ...) — e.g. limit on `user` gives every person their own private cooldown, so Anna hitting hers doesn't block Ben. `me` can never be used for a limit (there's only one of you).
-- **Time off**: switching the "per Y seconds" part off turns a limit into a fixed **total budget** ("3 times, ever") instead of a cooldown — useful for "welcome each member exactly once" (parameter limit on `member`, time off).
-- **A trigger only burns a limit if actions actually ran.** Events that get filtered/condition-blocked before reaching any action cost nothing.
-- **Limits reset** on: editing the feature, toggling it off/on, renaming it, or restarting Nighty. Counters live in memory only, not on disk.
-- If the limited parameter isn't present on a given event (e.g. limit on `guild`, event is a DM), that specific limit is simply skipped for that run — other limits (esp. the global one) still apply.
+A **reference** is how a filter/condition/action says *which* parameter instance to operate on — necessary because an event can carry several things of the same kind (a Message Edit event's `message`, `message_before_edit`, `message_replied_to` are three different messages; "message contains X" means something different pointed at each one).
 
-### 25.5 Filters
+Actions needing two things (e.g. **Forward**: which message, which channel) ask for two references.
 
-First layer of narrowing — the "bouncer at the door." Run before conditions, before any action, and are **all-or-nothing**: every filter added must pass, one "no" stops the feature with nothing counted against execution limits. Filters can only see the event's **own built-in parameters** — never custom parameters (those aren't fetched yet).
+**Action references**: some actions hand back a result usable by later actions in the same run (**Send Message** → the message it sent; **Create Invite** → the invite it created). Two hard rules: only actions **below** the one that produced it can use it (order matters — it doesn't exist yet when earlier actions run), and it's **actions-only** — filters and conditions have already finished running by the time any action executes, so they can never see an action reference.
 
-- **ID Whitelist** — only listed IDs pass, everything else blocked.
-- **ID Blacklist** — listed IDs blocked, everything else passes.
+Confirmed live: `message_replied_to` is genuinely selectable in a condition's reference picker (re-pointed a `message`-parent `exactMatch` condition from `message` to `message_replied_to` in the actual UI, re-exported cleanly). Also confirmed: on a `message.newMessage` event, the UI's own descriptive subtitle for the built-in `message` parameter is **"Newly created message"** — worth knowing if you're hunting for a reference in the picker by its label rather than its raw name.
+
+**The action-reference JSON mechanic, confirmed from a real script:** `parent` on a filter/condition/action always stays the fixed built-in category (`message`, `channel`, `user`, `global`, ...) — it's a UI grouping label, not the reference itself. The actual reference target is the **first arg** (or the dedicated ref slot), and it can be one of three things:
+1. The literal built-in name, e.g. `"message"`, `"channel"`.
+2. A custom parameter's `ref` name, e.g. a channel custom-param named `Dhc` — `sendMessage`'s args become `["Dhc", ...]` while `parent` stays `"channel"`.
+3. **An action-reference name** — when an earlier action exposes its result, the name you gave it becomes a literal string that later actions drop into their own reference slot instead of the built-in name. Real example: a `reply` action's actionRef slot holds `"a_ref_delete"` (the chosen name); a later `delete` action's args are literally `["a_ref_delete"]` instead of `["message"]` — deleting the *reply that was just sent*, not the triggering message. `"a_ref_undefined"` seen elsewhere in this doc is what that same slot looks like when no ref has been exposed/named yet.
+
+### 25.5 Filters (confirmed — site enumerates these)
+
+First layer of narrowing — the "bouncer at the door." Run before conditions, before any action, and are **all-or-nothing**: every filter added must pass, one "no" stops the feature with nothing counted against execution limits. Filters can only see the event's **own built-in parameters** — never custom parameters (those aren't fetched yet, §25.3).
 
 **The #1 rule: always add "Ignore self."** Without it, a feature that replies to messages will reply to its own reply, forever — an infinite loop that spams (and rate-limits) your account. "Only self" is the opposite (fires only on your own messages, for personal trigger-commands) but does **not** protect against the loop — with "Only self" your *conditions* must be the thing that keeps the feature from matching its own output (e.g. trigger on exact `!ping`, reply `pong` — safe; trigger on message *containing* `hello`, reply `hello there` — loops).
 
-**Missing-parameter behavior** (e.g. filter checks `guild` on a DM event) follows one consistent rule: **Only/Whitelist filters block when the parameter is missing; Ignore/Blacklist filters allow.** So a server ID whitelist silently blocks all DMs, while a server ID blacklist silently allows all DMs through unfiltered on that check. To support both servers and DMs, filter on `channel` ID (exists everywhere) instead of `guild`/`server_channel`, or use a "Channel Type" condition.
+| Parent | Filter | Args | What it does |
+|---|---|---|---|
+| `user` | `ignoreSelf` | `(user)` | Skip events from your own account |
+| `user` | `onlySelf` | `(user)` | Only your own account |
+| `user` | `ignoreBots` | `(user)` | Exclude bots |
+| `user` | `onlyBots` | `(user)` | Only bots |
+| `user` | `ignoreFriends` | `(user)` | Exclude friended users |
+| `user` | `onlyFriends` | `(user)` | Only friended users |
+| `user` | `ignoreBlocked` | `(user)` | Allow events from blocked users through (i.e. don't exclude them) |
+| `user` | `idWhitelist` | `(user, ids[])` | Only listed IDs pass |
+| `user` | `idBlacklist` | `(user, ids[])` | Listed IDs blocked |
+| `member` | `idWhitelist` | `(member, ids[])` | Only listed member IDs |
+| `member` | `idBlacklist` | `(member, ids[])` | Exclude listed member IDs |
+| `channel` | `onlyDMs` | `(channel)` | Only direct messages |
+| `channel` | `onlyServers` | `(channel)` | Only server channels |
+| `channel` | `idWhitelist` | `(channel, ids[])` | Only listed channel IDs |
+| `channel` | `idBlacklist` | `(channel, ids[])` | Exclude listed channel IDs |
+| `message` | `idWhitelist` | `(message, ids[])` | Only listed message IDs |
+| `message` | `idBlacklist` | `(message, ids[])` | Exclude listed message IDs |
+| `guild` | `idWhitelist` | `(guild, ids\|null)` | Only listed server IDs |
+| `guild` | `idBlacklist` | `(guild, ids\|null)` | Exclude listed server IDs |
+| `global` | `runOnWeekdays` | `(days[])` | Only fires on the picked weekdays (e.g. `["Monday"]`) |
 
-### 25.6 Conditions
+Missing-parameter rule: Only/Whitelist filters **block** when the parameter is absent (e.g. a DM has no `guild`); Ignore/Blacklist filters **allow** through. Practical effect: a server ID whitelist silently blocks all DMs, a server ID blacklist silently allows all DMs through unfiltered. To support both, filter on `channel` ID (exists everywhere) instead of `guild`, or use the `channelTypeIs` condition (§25.7).
 
-The detailed inspection after filters. Conditions live inside a **condition collection**, which bundles: **My Values** (see 25.7), the **conditions** themselves, **If met** actions, and **Otherwise** actions. A feature can have multiple collections, checked top to bottom.
+Combos that work well (site's list):
 
-- Default: all conditions must pass (**AND** connector); toggle to **OR** to require just one.
-- **Groups**: up to **two groups per collection**, each with its own AND/OR connector, plus a connector between the two groups — this is what lets you express `(A or B) and C` style logic that a single flat list can't. Trick: say the rule in plain English, put brackets where you'd naturally pause — each bracket becomes a group.
-- A condition that errors (e.g. checks a message that doesn't exist) counts as **not passed**, logged.
-- **If met / Otherwise** (advanced): each side runs its own action list, then chooses what happens next:
-  - After **If met**: `Continue` (default, next collection) / `Continue to final actions` (skip remaining collections, run final actions) / `Stop` (end feature, final actions never run).
-  - After **Otherwise**: `Stop` (default, end feature) / `Continue` (proceed to next collection anyway).
-  - The action block **always runs** regardless of the chosen next-step — the setting only affects what happens *after*.
-  - This pattern implements command routers: collection 1 checks `!weather` → if met, reply and Stop; otherwise Continue to collection 2's `!time` check, etc.
-  - If-met/Otherwise actions that actually execute **do** count against execution limits, same as a normal run.
+| Goal | Filters |
+|---|---|
+| Reply to people without looping | Ignore self + Ignore bots |
+| Only work in one channel | Ignore self + channel ID Whitelist |
+| Only work in your own servers | Ignore self + server ID Whitelist |
+| Personal command you type yourself | Only self (+ a condition your output can't match) + global limit 1 per 5s |
+| Ignore one annoying person everywhere | user ID Blacklist |
+| React to bot announcements only | Only bots + channel ID Whitelist |
+| DM auto-reply | Ignore self + Ignore bots + Only in DMs |
+| Weekday-only feature | Ignore self + Run on Weekdays |
 
-### 25.7 My Values
+### 25.6 My Values (myVars)
 
-Per-run variables. Created inside a condition collection's **My Values** section: `name`, `type` (usually auto-detected), `value` (can be built from the live event, same as any expression). Computed **before that collection's conditions are checked**, and **regardless of whether they pass or fail** — so a My Value from collection 1 is available in every later collection, every If-met/Otherwise action, and the feature's final actions.
+Per-run variables, created inside a condition collection's **My Values** section: `name`, `type` (usually auto-detected), `value` (can be built from the live event, same as any expression). Computed **before** that collection's conditions are checked, and **regardless of whether they pass or fail** — so a My Value from collection 1 is available in every later collection, every If-met/Otherwise action, and the feature's final actions.
 
 Use `my`→`your_name` in any expression field to read one. To change an existing one, use the **Change one of My Values** action (can only modify a value that already exists — create it in a condition collection first, even if left empty).
 
-**Lifetime: exactly one run.** Reset to nothing on every new trigger — cannot be used as a persistent counter across runs. For state that must survive between runs, use the **Add ID Record** action instead.
+**Lifetime: exactly one run.** Reset to nothing on every new trigger — cannot be used as a persistent counter across runs. For state that must survive between runs, use the **Add ID Record** action instead (§25.7, §25.10).
 
-### 25.8 References
+Observed `type` values (undocumented — the site never mentions these, decompile-only): `text`, `file_convertable`, `file_convertable_list` — each with a `forcedType: true/false` flag (locks the type so the expression builder can't silently coerce it).
 
-A **reference** is how a filter/condition/action says *which* parameter instance to operate on — necessary because an event can carry several things of the same kind (e.g. a Message Edit event's `message`, `message_before_edit`, `message_replied_to` are three different messages; "message contains X" means something different pointed at each one). Actions needing two things (e.g. **Forward**: which message, which channel) ask for two references.
+### 25.7 Conditions (concept confirmed against docs; catalog reverse-engineered — not published as a list anywhere)
 
-**Action references**: some actions hand back a result usable by later actions in the same run (e.g. **Send Message** → the sent message; **Create Invite** → the invite). Two hard rules: only actions **below** the one that produced it can use it (order matters — it doesn't exist yet when earlier actions run), and it's **actions-only** — filters and conditions have already finished running by the time any action executes, so they can never see an action reference.
+The detailed inspection after filters. Conditions live inside a **condition collection**, which bundles: **My Values** (§25.6), the **conditions** themselves, **If met** actions, and **Otherwise** actions. A feature can have multiple collections, checked top to bottom.
 
-### 25.9 Actions
+- Default: all conditions must pass (**AND** connector); toggle to **OR** to require just one. The connector applies to the whole group, not one pair.
+- **Groups**: up to **two groups per collection**, each with its own AND/OR connector, plus a connector between the two groups — this is what lets you express `(A or B) and C` style logic that a single flat list can't. Trick: say the rule in plain English, put brackets where you'd naturally pause — each bracket becomes a group.
+- A condition that errors (e.g. checks a message that doesn't exist) counts as **not passed**, logged.
+- **If met / Otherwise** (advanced): each side runs its own action list, then chooses what happens next:
+  - After **If met**: `Continue` (default, next collection) / `Skip to final actions` (skip remaining collections, run final actions) / `Stop` (end feature, final actions never run).
+  - After **Otherwise**: `Stop` (default, end feature) / `Continue` (proceed to next collection anyway).
+  - The action block **always runs** regardless of the chosen next-step — the setting only affects what happens *after*.
+  - This pattern implements command routers: collection 1 checks `!weather` → if met, reply and Stop; otherwise Continue to collection 2's `!time` check, etc.
+  - If-met/Otherwise actions that actually execute **do** count against execution limits (§25.8), same as a normal run.
 
-Run strictly **top to bottom**, each fully finishing before the next starts. If one action fails (e.g. deleting an already-deleted message), the error is logged and the rest of the list still runs — one broken step doesn't abort the feature. Slow actions (waiting, fetching, running a slash command) block everything below them until done — this is what makes the **Wait** action useful for sequencing (e.g. send a "cleaning up in 10s" notice, `Wait` 10s, then `Delete` it, using an exposed action ref from the Send Message step).
+Grouped by parent. `<expr>` = expression field. `[...]` = list input. Meanings below: inferred from identifier + arg shape + observed values (docs never enumerate these) — logic extension, not confirmed wording. Format: `id(args)` — meaning.
 
-### 25.10 Expressions
+Grouped by parent. `<expr>` = expression field. `[...]` = list input. Meanings below: inferred from identifier + arg shape + observed values (docs never enumerate these) — logic extension, not confirmed wording. Format: `id(args)` — meaning.
+
+**`message`**
+- `contains(message, ANY|ALL, texts[], caseSens, wholeWord)` — msg text has any/all listed strings
+- `doesNotContain(same)` — inverse, none of listed strings present
+- `exactMatch(message, <expr>)` — msg content == expr, full match
+- `isNotExactly(message, <expr>)` — inverse of exactMatch
+- `startsWith/endsWith(message, <expr>, caseSens)` — msg content prefix/suffix check
+- `regexMatch(message, match, pattern, caseSens)` — msg content vs regex
+- `wordWhitelist/wordBlacklist(message, words[], caseSens)` — whole-word contains/excludes, unlike `contains` (substring)
+- `messageLength(message, comparator, number)` — char count vs number
+- `isAllCaps(message)` — content all uppercase
+- `mentionsMe(message)` — @-mentions your account
+- `isReplyToMyMessage(message)` — reply chain targets your own prior msg
+- `withAttachments(message, count)` — attachment count >= count
+- `hasNoAttachments(message)` — zero attachments
+- `hasEmbeds(message)` — >=1 embed present
+- `hasStickers(message)` — sticker(s) present
+- `hasComponents(message)` / `hasNoComponents(message)` — button/select row present or absent
+- `hasButton(message, <expr>, caseSens, any|all)` — button matching label/custom-id exists; any/all = match mode across multiple buttons
+- `hasSelectMenu(message, <expr>, caseSens)` — select-menu component matching expr exists
+- `hasSelectOption(message, <expr menu>, <expr option>, caseSens)` — target select menu offers this option
+- `componentMatches(message, <expr ref>, contains|other, values[], caseSens)` — a specific component's label/value vs list
+- `componentCount(message, <expr ref>, at least|other, number)` — count of matching components vs number
+- `componentExists(message, <expr ref>, does not exist|other)` — presence/absence of component at given ref/index
+
+**`server_channel`**
+- `nameContains/nameDoesNotContain(server_channel, ANY, texts[], caseSens)` — channel name substring check
+- `nameIs(server_channel, <expr>, caseSens)` — channel name == expr
+- `isNews(server_channel)` — channel type = Announcement
+- `isNSFW(server_channel)` — channel flagged age-restricted
+
+**`channel`**
+- `channelTypeIs(channel, types[])` — type in list. Enum: `Normal (Text)`, `Voice`, `Direct Message`, `Stage`, `Announcement`, `Category`, `Private Thread`, `Directory`, `Forum`, `Media`, `Public Thread`, `Group`
+- `idEquals(channel, id)` — channel ID == literal id
+
+**`guild`**
+- `hasVanity(guild)` — server has custom vanity invite URL (discord.gg/name)
+- `nameDoesNotContain(guild, ANY, texts[], caseSens)` — server name lacks listed strings
+- `nameRegexMatch(guild, match, pattern)` — server name vs regex
+
+**`member`**
+- `isAdmin(member)` — member holds Administrator permission
+- `roleIdCheck(member, Has role ID|other, id)` — member has/lacks role by ID (2nd arg flips has/lacks)
+- `roleNameCheck(member, Has role name|other, name)` — same, by role name
+- `nicknameIs(member, name, caseSens)` — member's server nickname == name
+
+**`global`** (system/meta, no Discord parameter)
+- `pcIdleCheck(less than|other, <expr minutes>)` — host PC idle duration vs minutes
+- `activeWindowCheck(contains|other, <expr>, caseSens)` — currently-focused window title vs expr
+- `processRunning(the program is running|other, <expr name>)` — named .exe running on host PC
+- `myStatusIs(statuses[])` — your Discord presence in list. Enum: `Online`, `Idle`, `Do Not Disturb`, `Invisible`
+- `textComparison(<expr A>, is exactly|other, <expr B>, caseSens)` — generic A-vs-B text compare, building block for custom logic (not tied to a fixed parameter)
+- `numberComparison(<expr A>, equals|other, <expr B>, <expr?>)` — generic numeric compare, same idea
+- `customFeatureState(featureName, continue when enabled|continue when disabled)` — gate this run on another feature's on/off toggle
+- **ID Record conditions** — read state written by the `addIdRecord` action (§25.10), key = tag for the record set, recordId = the value being tracked (usually a user/channel/message ID):
+  - `lastRecordWithinSeconds(<expr key>, recordId, seconds)` — most recent record for recordId under key is younger than seconds
+  - `lessRecordsThanX` / `moreRecordsThanX(<expr key>, recordId, count)` — total record count for recordId vs count, all-time
+  - `lessThanXRecordsInYSeconds(<expr key>, recordId, count, seconds)` — record count for recordId within trailing window vs count
+  - `moreThanXRecordsInYSeconds` / `moreThanXUniqueRecordsInYSeconds(<expr key>, <expr recordId>, <expr count>, <expr seconds>)` — same, unique variant dedupes identical recordId values (e.g. count *distinct* users, not raw hits)
+
+### 25.8 Execution limits & cooldowns
+
+Two independent brake types, usable together:
+
+- **Global limit**: `X times per Y seconds` for the feature as a whole, regardless of who/where. Default and recommended floor: **1 per 1 second**. Rolling window, not clock-aligned — "5 per 60s" means "in the last 60 seconds", not "reset on the minute."
+- **Parameter limit**: same idea but Nighty keeps a **separate counter per distinct value** of a chosen parameter (`user`, `guild`, `channel`, `role`, ...) — e.g. limit on `user` gives every person their own private cooldown, so Anna hitting hers doesn't block Ben. `me` can never be used for a limit (there's only one of you, it'd just be the global limit again).
+- **Time off**: switching the "per Y seconds" part off turns a limit into a fixed **total budget** ("3 times, ever") instead of a cooldown — useful for "welcome each member exactly once" (parameter limit on `member`, time off). Not permanent forever — clears on reset, same as any limit.
+- **A trigger only burns a limit if actions actually ran.** Events that get filtered/condition-blocked before reaching any action cost nothing — a tight "1 per 60s" limit doesn't get silently eaten by background chatter the feature only looked at and ignored.
+- **Limits reset** on: editing the feature, toggling it off/on, renaming it, or restarting Nighty. Counters live in memory only, not on disk — handy while testing, toggle off/on to clear your own cooldown.
+- If the limited parameter isn't present on a given event (e.g. limit on `guild`, event is a DM), that specific limit is simply skipped for that run — other limits (esp. the global one) still apply. This is why the site recommends always keeping the global limit on: it's the one guaranteed to apply every time.
+
+**Cooldowns object shape** — confirmed against the actual Execution Limits UI: `global` is the **only** mandatory entry — shown with a power toggle (on/off), no delete button, always present at `{times, per}`. Every other limit — `user`, `message`, `guild`, `channel`, `member`, or a custom parameter by its `ref` name — is **opt-in**: each has a delete (trash) icon and is added one at a time via an "add limit" control. A fresh feature's `cooldowns` object has only `global`; earlier decompiled samples had every built-in type populated only because that test feature manually added a limit for each one to exercise them all — not because Nighty adds them by default. Add a parameter limit only if actually needed.
+
+### 25.9 Expressions
 
 A text-field block that gets replaced with real data when the feature runs. Built from:
 
@@ -3439,9 +3565,101 @@ A text-field block that gets replaced with real data when the feature runs. Buil
 
 Gotchas: everything resolves to **text** once combined into a field (numbers included) — except **files** (avatars, attachments), which are handed over as real file objects only when a value is placed alone in a dedicated File input.
 
-### 25.11 Run Slash Command (Slash Command Responder)
+**Functions observed in community scripts (undocumented anywhere official — caveat: these scripts were shared as-is, not confirmed working, but the JSON shape is internally consistent with everything else confirmed in this doc):**
 
-A special action that executes any slash command exactly as if typed manually — including third-party bot commands, same mechanism-level goal as `exec_slash` (Section 9) but built into the no-code UI instead of hand-rolled Python.
+- `findBetweenText(prefix_parts[], haystack_parts[], suffix_parts[])` — extracts the substring between a prefix and suffix found inside a haystack value; seen used to pull a prize name out of `Congratulations @you! You won the **PRIZE**!` by giving `"Congratulations "`+mention as prefix, `message`→`content` as haystack, `"**!"` as suffix.
+- `httpRequestV2(method, url, arg3, arg4, arg5)` — **makes a real HTTP request from a no-code expression.** Confirmed 5 argument slots; only `method` (e.g. `"GET"`) and `url` were populated in the sample, the other 3 were empty strings — likely headers/body/something else, unconfirmed. This is the no-code equivalent of `aiohttp`/`requests` in NightyScript (§10.2).
+- `parseHttpResponse(httpRequestV2_call, dotPath)` — takes the result of an `httpRequestV2` call (nested as the first arg) and a dot-path string (e.g. `"body.solana.usd"`) to pull one value out of the parsed JSON response. Together, `httpRequestV2` + `parseHttpResponse` let a Custom Feature call a REST API and drop a live value straight into a message — no NightyScript required. Real example: a price-checker feature calling `https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd` and extracting `body.solana.usd` into an `edit` action's text.
+
+### 25.10 Actions (reverse-engineered — not published as a list anywhere)
+
+Run strictly **top to bottom**, each fully finishing before the next starts. If one action fails (e.g. deleting an already-deleted message), the error is logged and the rest of the list still runs — one broken step doesn't abort the feature. Slow actions (waiting, fetching, running a slash command) block everything below them until done — this is what makes the **Wait** action useful for sequencing (e.g. send a "cleaning up in 10s" notice, `Wait` 10s, then `Delete` it, using an exposed action ref from the Send Message step, §25.4).
+
+Same catalog format as above. `actionRef` = named result later actions below it can reference (§25.4).
+
+**`message`**
+- `reply(message, <expr text>, files[], silent, actionRef)` — reply to triggering msg; silent = no ping; exposes sent msg
+- `edit(message, <expr>)` — edit message content (only your own messages editable)
+- `delete(message)` — delete message
+- `pin` / `unpin(message)` — pin/unpin in channel
+- `ack` / `unack(message)` — mark read/unread (Discord ack state)
+- `react(message, <expr emoji>, burstReaction)` — add reaction; burstReaction = super-reaction
+- `removeReaction(message, <expr emoji>)` — strip your own reaction of that emoji
+- `clearReactions(message)` — strip all reactions
+- `clickButton(message, <expr label/id>)` — press a button component
+- `clickComponent(message, <expr>)` — generic component press by ref (button or select trigger)
+- `chooseSelectOption(message, <expr menuRef>, label|other, values[])` — pick option(s) in a select-menu component
+- `logComponentOutline(message)` — dump msg's component tree to Nighty's log — debug helper, no Discord side-effect
+- `saveAttachments(message, <expr folder>, <expr filename>, overwrite)` — download attachments to local disk
+- `forward(message, channel)` — Discord-native forward to channel
+- `forwardToWebhook(message, <expr webhookUrl>, includeContent, includeEmbeds, includeAttachments, includeAuthor)` — relay msg data to external webhook URL, each flag toggles what's copied
+
+**`channel`**
+- `sendMessage(channel, <expr text>, files[], actionRef)` — post new message, exposes sent msg
+- `fakeTyping(channel, seconds)` — show typing-indicator for N sec, no message sent
+- `purgeMessages(channel, count, onlyMine)` — bulk-delete last N messages; onlyMine restricts to your own
+- `runSlashCommand(channel, {name, appId, options[], withManualMode})` — no-code twin of `exec_slash` (§9) — invokes another bot's slash command
+
+**`server_channel`**
+- `renameChannel(server_channel, <expr>)` — set channel name
+- `editSlowmode(server_channel, seconds)` — set slowmode delay
+- `cloneChannel(server_channel, <expr name>)` — duplicate channel under new name
+- `createInvite(server_channel, maxAge, maxUses, temporary, actionRef)` — generate invite, exposes invite object/link
+- `delete(server_channel)` — delete the channel
+
+**`member`**
+- `addRoleId(member, id)` — grant role by ID
+- `removeRoleByName(member, name)` — revoke role by name
+- `addRoleByName(member, name)` — grant role by name — logical counterpart `removeRoleById` almost certainly exists too, just not exercised in this sample
+- `setNickname(member, <expr>)` — set server nickname
+- `timeout(member, <expr duration>, <expr reason>)` — Discord timeout (temp mute)
+- `kick(member, <expr reason>)` — remove from server, can rejoin via new invite
+- `ban(member, <expr reason>)` — remove + block rejoin
+
+**`guild`**
+- `leave(guild)` — leave the server
+- `markAsRead(guild)` — mark every channel in server read
+
+**`global`**
+- `showMessageNotification(message, <expr text>, info|success|other)` — desktop notification tied to a message (click likely jumps to it)
+- `showNotification(<expr text>, info|other)` — desktop notification, no message context
+- `showToastNotification(info|other, <expr title>, <expr description>, <expr...>)` — in-app toast, same style as `tab.toast()` (§12.7) but callable outside UI scripts
+- `sendWebhookMessage(webhookUrl, <expr content>, embed{})` — POST straight to a Discord webhook — bypasses `forwardEmbedMethod`'s field limits (§8.2), see embed shape below
+- `addIdRecord(<expr key>, <expr recordId>)` — append one timestamped record under key — the write side of `custom_features_store.json` and every ID-Record condition above
+- `clearIdRecords(<expr key>, <expr recordId>)` — delete stored record(s) matching key/recordId
+- `wait(<expr seconds>)` — pause the action chain N seconds before continuing
+- `openUrl(<expr url>)` — open URL in default browser
+- `appendToFile(<expr path>, <expr text>)` — append a line to a local file
+- `saveAsJson(<expr path>, <expr data>, prettyPrint)` — write data as JSON to local file
+- `editMyVar(varName, <expr newValue>)` — overwrite an existing My Value for the rest of this run — the **Change one of My Values** action
+- `stopFeature(<expr reason>, exact match|other)` — halt remaining steps of current feature, reason gets logged
+- `toggleCustomFeature(featureName, enabled)` — flip another feature's on/off switch
+- `schedulePcShutdown` / `schedulePcSleep(<expr delay>)` — schedule host PC shutdown/sleep after delay
+- `cancelPcShutdown` / `cancelPcSleep()` — cancel a pending scheduled shutdown/sleep
+- `closeNighty()` — quit the Nighty app itself
+
+**`sendWebhookMessage` embed object — full shape (undocumented, beats `forwardEmbedMethod`'s limits):**
+
+Confirmed against a real feature exported twice — before and after editing in the live UI:
+
+```
+{
+  imageUrl: "", thumbnailUrl: "",
+  author: { name: "", iconUrl: "" },
+  footer: { text: "Footer Text" },
+  fields: []
+}
+```
+
+Corrections from the first pass at this shape: `title` and `description` are **absent entirely** when unset — not present as `""` like the rest — so don't emit those two keys unless you have real content for them. `author` needs `iconUrl` alongside `name`, not just `name`. `footer.text` defaulting to the literal `"Footer Text"` is now confirmed twice (two independent samples, unedited both times).
+
+**Confirmed default for a freshly-added, untouched field** (same value seen twice, once in the very first decoded example and once here): `{"name": "New Field", "value": "Your text here", "inline": false}`. Build a field this way if you want a blank one ready to edit — don't invent other placeholder text for it.
+
+This is the only in-app path (besides the raw `requests.post` webhook trick in §13) to get `fields`, `thumbnail`, `footer`, and `author` on an embed without writing a NightyScript.
+
+### 25.11 Slash command responder
+
+**Run Slash Command** is a special action that executes any slash command exactly as if typed manually — including third-party bot commands, same mechanism-level goal as `exec_slash` (§9) but built into the no-code UI instead of hand-rolled Python.
 
 Slash commands only exist in channels where the owning bot is present with permission, so the action needs a real channel to ask Discord *"what commands exist here?"* before it can offer a picker.
 
@@ -3457,39 +3675,62 @@ Options accept full **expressions**, not just fixed text — e.g. a `/ban` reaso
 
 ### 25.12 Safe mode
 
-Every new Custom Feature starts with **safe mode ON**. The feature runs its entire pipeline for real — event, limits, filters, conditions — but at the final action step, nothing is actually sent to Discord: no message, no delete, no ban. Instead you get a notification describing what *would* have happened.
+Every new Custom Feature starts with **safe mode ON**. The feature runs its entire pipeline for real — event, limits, filters, conditions — but at the final action step, nothing is actually sent to Discord: no message, no delete, no ban. Instead you get a notification describing what *would* have happened. Covers every action, including the If-met/Otherwise actions inside condition collections (§25.7) — nothing slips through.
 
 Workflow: build the feature with safe mode on, trigger it for real on Discord, confirm the notification fires exactly when expected and stays silent otherwise, **then** turn safe mode off. If safe mode is producing a stream of notifications, the feature is misconfigured (usually a missing "Ignore self" filter or over-loose conditions) — fix it before disabling safe mode, since that same volume of triggers would otherwise hit Discord for real.
 
-### 25.13 Quickstart pattern
-
-Minimal working feature: **New Message** event → **Ignore self** filter → conditions `message contains "hello"` AND `message mentions me` (default AND, defaults on If-met/Otherwise) → action **Reply** `"Hi there!"`. Test in safe mode first, verify the notification, then disable safe mode.
-
-Troubleshooting table:
+Spam-diagnosis table (site's):
 
 | Symptom | Likely cause |
 |---|---|
-| Doing nothing | A filter/condition is blocking it — or it's a DM and a server-only parameter (`guild`/`member`) was used |
-| Doing too much | Conditions too loose, or missing "Ignore self" |
-| Doing the wrong thing | A reference is pointed at the wrong parameter |
+| Fires on every message | No conditions, or conditions that almost always pass |
+| Fires on your own messages | Missing Ignore self filter |
+| Fires in unintended servers/channels | No whitelist filter |
+| Fires on bot messages | Missing Ignore bots filter |
+| Fires several times per event | Conditions match more broadly than intended |
+| Fires steadily forever | A loop — re-triggering on its own output |
 
-Check the feature's **log** first — it records which value was empty, which ID failed to resolve, which action failed.
+Off-checklist before disabling safe mode: fired every time it should / stayed quiet every time it shouldn't / no spam / has Ignore self / sensible execution limit / filters restrict to the intended servers-channels / feature's log has no errors / comfortable with what happens if it fires unexpectedly — especially anything irreversible (ban, kick, delete, purge, leave).
 
-### 25.14 Quick comparison — Custom Features Tab vs NightyScript
+### 25.13 `safeMode` default when generating a feature JSON directly
 
-| | Custom Features Tab (§25) | NightyScript (§1-24) |
-|---|---|---|
-| Written in | Point-and-click UI | Python |
-| Persistence of state across runs | **Add ID Record** action only (My Values are per-run) | Any: JSON files, `getConfigData`/`updateConfigData`, in-memory |
-| Calling other bots' slash commands | **Run Slash Command** action | `exec_slash` helper (§9) |
-| Registering your own slash commands | Not applicable | `nighty-slash-api` (§24) |
-| Custom UI dashboards | Not applicable | Tab/UI scripting API (§12) |
-| Best for | Quick reactive automations without writing code | Anything needing real logic, external APIs, custom UI, or persistent multi-step state |
+Nighty's own UI defaults every new feature to `safeMode: true` — build it, confirm the notification fires right, then turn it off by hand. That default is for hand-building through the point-and-click editor.
 
----
+When a feature is generated as raw JSON instead (a direct-write to `custom_features.json`, or an import/export blob) for this user specifically: default `safeMode: false`. Confirmed preference — always write it `false` unless told otherwise, don't ask.
 
-*Documentation compiled from [docs.nighty.one](https://docs.nighty.one), [github.com/aboveproof/nighty-docs](https://github.com/aboveproof/nighty-docs), [github.com/ThatDudePyro/UI-Scripting-Docs](https://github.com/ThatDudePyro/UI-Scripting-Docs/blob/main/Documentation%20v1.md), [github.com/ThatDudePyro/Nighty-Scripts](https://github.com/ThatDudePyro/Nighty-Scripts), [github.com/simnJS/nighty-scripts](https://github.com/simnJS/nighty-scripts), [github.com/gvvq/script](https://github.com/gvvq/script), official `customThemesV2Builder` by nes@nighty.one, and private scripts: bunny_backup_manager, bunny_checkhost, bunny_tools, bunny_dynamic_values, bunny_starter, ui_admin_panel, ui_role_manager, ui_vc_monitor, ui_server_cloner, utility_clear, utility_html, utility_ip_lookup, utility_remote_control, Half_Token, nighty_custom_settings, and the community `nighty-slash-api` project (unofficial, unaffiliated).*
+### 25.14 What Custom Features would need to fully absorb `bunny_tools.py`
 
-*Extended with patterns, caveats, undocumented APIs, corrected cell structures, and real-world examples not present in original sources.*
+Not a portability verdict — a **gap list**: the specific missing actions/conditions/events/functions that would have to exist in the catalog before every module in `bunny_tools.py` could be rebuilt as a no-code feature instead of a script. Derived by walking each module and asking "what one primitive is missing here."
 
-*Section 25 (Custom Features Tab) added 2026-08-10 from `docs.nighty.one/custom-features-tab/*` — a no-code automation system not covered in earlier revisions of this document.*
+| Missing primitive | Category | Blocks | Notes |
+|---|---|---|---|
+| Command-argument parsing (`!clear 50` → `amount=50`) | Event/trigger | `clear` | Custom Features only pattern-match message *content*, there's no equivalent to a NightyScript command's typed parameters. Biggest structural gap — affects any tool that takes a user-supplied value, not just `clear`. |
+| Voice-channel actions (move member, server-mute/deafen toggle) | Action | `godmode` | Zero voice actions exist in the catalog (§25.10) — no `member.move_to()` equivalent at all. |
+| Voice-state-change event | Event | `godmode`, `vc_monitor` | Only `message.newMessage`, `message.messageDelete`, `global.repeatAction` are confirmed (§25.2). A join/leave/mute voice event is plausible but unconfirmed. |
+| "List channel members" value | Value | `vc_monitor` | No expression value returns a live member list for a voice channel. |
+| Raw socket / byte-timing primitive | Action | `speedtest` | Nothing measures throughput; `httpRequestV2` does a request but exposes no timing/size data. |
+| Base64 / generic string-encode function | Function | `halftoken` | Confirmed functions (§25.9) are `upper`, `default`, `findBetweenText`, `httpRequestV2`, `parseHttpResponse` — no encode/hash family. |
+| Boolean-combine function (`a or b`, `a and b`) inside an expression | Function | `ip` (IP Lookup) | Needed to compute `is_proxy = proxy or hosting` from two `parseHttpResponse` pulls into one value — `numberComparison`/`textComparison` (§25.7) are conditions, not expression-producing functions. |
+| Per-character string transform / lookup-table function | Function | `font` | Only `upper` exists; small-caps remap needs a full charset substitution. |
+| Filesystem archive (zip) action | Action | `backup` | `saveAsJson`/`appendToFile` (§25.10) write one file each, no archive/compress action. |
+| System/hardware introspection value | Value | `specs` | No value surfaces CPU/RAM/disk info; `pcIdleCheck` (§25.7) is the only host-machine condition that exists. |
+| Internal Nighty config-write action | Action | `widget` | `editMyVar` only touches per-run My Values (§25.6), not the app's own settings (e.g. `updateConfigData` equivalent). |
+| Latency-measurement primitive | Value | `ping` | No round-trip-time value for Discord or Nighty itself. |
+| OS-level control (registry autostart, tray, window resize, launch external .exe like AnyDesk/Spotify) | Action | `starter`, `remote` (partially) | Entirely outside the Discord-event model — would need something like a generic "run program" action, which doesn't exist. `schedulePcShutdown`/`Sleep` (§25.10) are the one OS-control exception that already works. |
+| Rich Presence dynamic-value registration | Action | `dynamic_values` | `addDRPCValue` (§16) is a NightyScript-only global; no Custom Feature action registers into RPC templates. |
+| Discoverable command/help listing | N/A | `help` | Conceptually doesn't apply — Custom Features have no command registry to list. |
+
+**Read on this:** the list splits into two different kinds of gap. `httpRequestV2`/`parseHttpResponse`/`wait` (all already confirmed, §25.9-25.10) mean anything that's "one HTTP call + text substitution" is *close* — `ip`/`checkhost` mostly just need the boolean-combine function above. Everything else on the list (voice actions, OS control, filesystem archives, hardware/latency readouts, command arguments) is a structural gap in the event/action model itself, not a missing function — no amount of expression cleverness gets there without Nighty actually adding new actions.
+
+### 25.15 Worked (untested) example — IP Lookup and Check-Host as Custom Features
+
+Attempted builds for the two `bunny_tools.py` modules marked **Partial** in §25.14, to see how far `httpRequestV2`/`parseHttpResponse`/`findBetweenText` actually stretch. Both ship with `safeMode: true` — a deliberate exception to the §25.13 default, because these lean on two behaviors that are **assumed, not confirmed**:
+
+1. **Empty `suffix` in `findBetweenText` means "to the end of the string."** Every confirmed sample used a real suffix (`"**!"`). Extracting an argument off the end of a command like `.ip 1.2.3.4` needs prefix `.ip `, haystack `message`→`content`, suffix `[]` — untested.
+2. **An arg-group can mix plain text with a nested function call**, e.g. building a URL as `"http://ip-api.com/json/" + <extracted IP> + "?fields=..."` inside `httpRequestV2`'s URL slot. Every confirmed sample had exactly one text part per arg-group; nesting a `findBetweenText` call inside one alongside literal text is structurally consistent but never directly observed.
+
+**IP Lookup**: `.ip <address>` (filter: `onlySelf`, condition: `startsWith(message, ".ip ")`) → one `reply` action mixing 6 independent `httpRequestV2`+`parseHttpResponse` pairs against `ip-api.com` (country, city, isp, proxy, hosting, mobile) — 6 separate HTTP requests for one report, since nothing confirms a way to reuse one `httpRequestV2` call's result across multiple `parseHttpResponse` pulls. The original script's derived `is_proxy = proxy or hosting` boolean is **not** reproduced — both raw fields are shown instead, per the missing boolean-combine function noted in §25.14.
+
+**Check-Host**: `.checkhost <address>` → `httpRequestV2` GET to `check-host.net/check-ping`, pulls `request_id` via `parseHttpResponse`, replies with a link to `check-host.net/check-report/<request_id>` for the user to open manually. This is a deliberately reduced version: check-host's real per-node results come back keyed by dynamic node hostnames (`node1.check-host.net`, ...), which `parseHttpResponse`'s fixed dot-path can't address — so the automatic pass/fail parsing the original script did is dropped entirely, only the fixed-name `request_id` field survives the round trip. The `check-host.net` response schema itself (field names, whether `permanent_link` exists) was recalled from memory, not verified live — if the reply comes back wrong or empty, that's the first thing to check.
+
+Both need real-world testing before any of this gets promoted from "assumed" to "confirmed" elsewhere in this doc.
