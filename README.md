@@ -23,7 +23,7 @@
 13. [Webhook Integration](#13-webhook-integration)
 14. [What Works vs What Doesn't](#14-what-works-vs-what-doesnt)
 15. [Full Script Examples](#15-full-script-examples)
-16. [Undocumented Built-in Globals (Discovered from Real Scripts)](#16-undocumented-built-in-globals-discovered-from-real-scripts)
+16. [Dynamic Rich Presence Values (addDRPCValue)](#16-dynamic-rich-presence-values-adddrpcvalue)
 17. [Discord API Direct Calls (bot.http.request)](#17-discord-api-direct-calls-bothttprequest)
 18. [Guild & Member Operations](#18-guild--member-operations)
 19. [Advanced UI Patterns](#19-advanced-ui-patterns)
@@ -2387,11 +2387,11 @@ async def vc_handler(member, before, after):
 
 ---
 
-## 16. Undocumented Globals — Extended (From Real Scripts)
+## 23.1 Undocumented Globals — Extended (From Real Scripts)
 
 This section documents globals confirmed from community and private scripts that don't appear in any official docs.
 
-### 16.1 addDRPCValue — Dynamic Rich Presence Values
+### 23.1.1 addDRPCValue — Dynamic Rich Presence Values
 
 Registers a callable as a named dynamic value usable in Discord Rich Presence (DRPC) status strings.
 
@@ -2447,11 +2447,11 @@ addDRPCValue("my_key", my_getter)
 | VCDynamicValues | `vc_start` | Unix timestamp ms (for elapsed timer) |
 | WeatherDynamicValues | `weather_temp` | `"72 F"` |
 | WeatherDynamicValues | `weather_full` | `"Dallas: 72 F, clear sky"` |
-| bunny_dynamic | `date_now` | `"saturday, june 28th, 2025"` |
-| bunny_dynamic | `time_now` | `"03:45 pm"` |
-| bunny_dynamic | `sound_now` | `"75%"` (Windows system volume) |
+| DateTimeVolumeDynamic | `date_now` | `"saturday, june 28th, 2025"` |
+| DateTimeVolumeDynamic | `time_now` | `"03:45 pm"` |
+| DateTimeVolumeDynamic | `sound_now` | `"75%"` (Windows system volume) |
 
-### 16.2 getAppData() — App Info
+### 23.1.2 getAppData() — App Info
 
 Returns the current Nighty app's name, avatar URL, and banner URL.
 
@@ -2460,7 +2460,7 @@ app_name, app_avatar_url, app_banner_url = getAppData()
 # → ("My App Name", "https://cdn.discordapp.com/...", "https://...")
 ```
 
-### 16.3 editNightyApp() — Edit App Appearance
+### 23.1.3 editNightyApp() — Edit App Appearance
 
 ```python
 result = await editNightyApp(
@@ -2476,7 +2476,7 @@ else:
     print(f"Failed: {result['message']}", type_="ERROR")
 ```
 
-### 16.4 reloadScripts() — Reload All Scripts
+### 23.1.4 reloadScripts() — Reload All Scripts
 
 ```python
 # Reloads all scripts (equivalent to Nighty's "Reload Scripts" button)
@@ -2485,7 +2485,7 @@ reloadScripts()
 
 > Note: After calling this, your current script instance is destroyed. Any code after the call won't run.
 
-### 16.5 bot.loop.create_task() vs asyncio.ensure_future()
+### 23.1.5 bot.loop.create_task() vs asyncio.ensure_future()
 
 Both schedule a coroutine to run concurrently. In NightyScript, prefer `bot.loop.create_task()`:
 
@@ -2500,7 +2500,7 @@ asyncio.ensure_future(my_coroutine())
 asyncio.run_coroutine_threadsafe(startup_routine(), bot.loop)
 ```
 
-### 16.6 asyncio.create_task() Inside Async Handlers
+### 23.1.6 asyncio.create_task() Inside Async Handlers
 
 Inside `async def` functions, `asyncio.create_task()` works and is the idiomatic way to fire background work without awaiting:
 
@@ -2514,7 +2514,7 @@ async def do_long_operation():
     print("Done", type_="SUCCESS")
 ```
 
-### 16.7 bot.http.token — Raw Auth Token
+### 23.1.7 bot.http.token — Raw Auth Token
 
 Available for making raw Discord API requests that the library doesn't expose:
 
@@ -2538,7 +2538,7 @@ webhook_url = f"https://discord.com/api/webhooks/{webhook['id']}/{webhook['token
 
 > **Security**: Never log or send `bot.http.token`. It's your full account token.
 
-### 16.8 bot.remove_command() / bot.remove_listener()
+### 23.1.8 bot.remove_command() / bot.remove_listener()
 
 For safe script reloading, remove existing registrations before re-registering:
 
@@ -2562,7 +2562,7 @@ bot.my_listener_func = my_listener
 bot.add_listener(my_listener, "on_voice_state_update")
 ```
 
-### 16.9 channel.history() — Message Iteration
+### 23.1.9 channel.history() — Message Iteration
 
 ```python
 # Iterate channel history (newest first by default)
@@ -2582,7 +2582,7 @@ async for msg in channel.history(limit=50, before=some_message):
     pass
 ```
 
-### 16.10 bot.wait_for() — Event Waiting
+### 23.1.10 bot.wait_for() — Event Waiting
 
 Wait for a specific event with a condition:
 
@@ -2601,9 +2601,9 @@ except asyncio.TimeoutError:
 
 ---
 
-## 17. Advanced Patterns (From Real Scripts)
+## 23.2 Advanced Patterns (From Real Scripts)
 
-### 17.1 Private Mode Guard
+### 23.2.1 Private Mode Guard
 
 Multiple scripts use this pattern to temporarily disable private mode to ensure `forwardEmbedMethod` delivers the embed, then restore the original setting:
 
@@ -2632,7 +2632,7 @@ async def send_embed_safe(channel_id, title, content):
             updateConfigData("deletetimer", prev_timer)
 ```
 
-### 17.2 Auto-Delete a Message After N Seconds
+### 23.2.2 Auto-Delete a Message After N Seconds
 
 ```python
 async def send_and_autodelete(ctx, text, delay=5):
@@ -2647,7 +2647,7 @@ async def send_and_autodelete(ctx, text, delay=5):
     return msg
 ```
 
-### 17.3 Bot-State Variables via bot Attributes
+### 23.2.3 Bot-State Variables via bot Attributes
 
 Scripts that survive reloads store state on the `bot` object so it persists across reloads:
 
@@ -2661,9 +2661,9 @@ if not hasattr(bot, "_my_bg_task") or bot._my_bg_task.done():
     bot._my_bg_task = bot.loop.create_task(background_loop())
 ```
 
-### 17.4 subprocess — Running System Commands
+### 23.2.4 subprocess — Running System Commands
 
-Confirmed working from `bunny_remote_control` and `bunny_dynamic_values`:
+Confirmed working from real remote-control and dynamic-values scripts:
 
 ```python
 import subprocess
@@ -2693,7 +2693,7 @@ os.system("shutdown /s /t 5")   # shutdown in 5s
 os.system("shutdown /r /t 5")   # restart in 5s
 ```
 
-### 17.5 Reaction-Based Confirmation Flow
+### 23.2.5 Reaction-Based Confirmation Flow
 
 ```python
 @bot.command(name="confirm")
@@ -2725,7 +2725,7 @@ async def confirm_cmd(ctx, *, args: str = ""):
         await prompt.edit(content="Timed out — action cancelled.")
 ```
 
-### 17.6 Role & Member Operations
+### 23.2.6 Role & Member Operations
 
 ```python
 # Get a guild
@@ -2765,7 +2765,7 @@ new_role = await guild.create_role(
 await asyncio.sleep(0.6)
 ```
 
-### 17.7 Guild / Server Operations
+### 23.2.7 Guild / Server Operations
 
 ```python
 # Create text channel
@@ -2812,7 +2812,7 @@ for principal, overwrite in src_channel.overwrites.items():
                 overwrites[mapped_role] = overwrite
 ```
 
-### 17.8 File Export Pattern
+### 23.2.8 File Export Pattern
 
 Save a file to the scripts directory and optionally send it:
 
@@ -2849,7 +2849,7 @@ await ctx.send(
 )
 ```
 
-### 17.9 Progress Bar Utility
+### 23.2.9 Progress Bar Utility
 
 ```python
 def progress_bar(current: int, total: int, width=10) -> str:
@@ -2867,7 +2867,7 @@ for i in range(100):
 await status.edit(content="Done ✅")
 ```
 
-### 17.10 Smart Message Delete (Try Own Messages if No Perms)
+### 23.2.10 Smart Message Delete (Try Own Messages if No Perms)
 
 ```python
 async def smart_clear(channel, limit: int):
@@ -2905,7 +2905,7 @@ async def smart_clear(channel, limit: int):
     return deleted
 ```
 
-### 17.11 DM Channel Access
+### 23.2.11 DM Channel Access
 
 ```python
 # Get/create DM channel with a user
@@ -2920,7 +2920,7 @@ async for msg in dm_channel.history(limit=50):
     print(msg.content)
 ```
 
-### 17.12 Import discord Inside Script (Exception to the Rule)
+### 23.2.12 Import discord Inside Script (Exception to the Rule)
 
 The `ui_server_cloner.py` script does `import discord` **inside** the script function body. This appears to work in some versions of Nighty because the import resolves to the already-loaded `discord.py-self` module without creating a conflict. However, it's not officially supported and may break. Prefer using the globally injected `discord.*` objects.
 
@@ -2936,7 +2936,7 @@ import discord     # ← DO NOT DO THIS
 
 ---
 
-## 18. Additional Imports Confirmed Working
+## 23.3 Additional Imports Confirmed Working
 
 From analysis of the submitted scripts:
 
@@ -2979,9 +2979,9 @@ from pycaw import ...     # ⚠️ Windows-only, used for audio control
 
 ---
 
-## 19. UI Scripting — Additional Patterns
+## 23.4 UI Scripting — Additional Patterns
 
-### 19.1 Stateful UI with dict (Pattern from server_cloner)
+### 23.4.1 Stateful UI with dict (Pattern from server_cloner)
 
 For complex UIs that need to track multiple states without global variables, use a `state` dict:
 
@@ -3022,7 +3022,7 @@ def my_script():
     tab.render()
 ```
 
-### 19.2 Live Log Output in UI
+### 23.4.2 Live Log Output in UI
 
 Stream log lines into a `UI.Text` element:
 
@@ -3037,7 +3037,7 @@ def log(message: str, level: str = "info"):
     log_output.content = "\n".join(state["log_lines"])
 ```
 
-### 19.3 Disabling/Enabling Elements During Operations
+### 23.4.3 Disabling/Enabling Elements During Operations
 
 ```python
 async def on_submit():
@@ -3058,7 +3058,7 @@ async def on_submit():
         input_field.disabled = False
 ```
 
-### 19.4 Input Validation Pattern
+### 23.4.4 Input Validation Pattern
 
 ```python
 def validate_server_id(value: str, input_el) -> bool:
@@ -3085,7 +3085,7 @@ async def on_submit():
     # ... proceed
 ```
 
-### 19.5 Dynamic Select Population
+### 23.4.5 Dynamic Select Population
 
 Populate a `UI.Select` from bot data at runtime:
 
@@ -3123,7 +3123,7 @@ async def on_server_select(selected):
 server_select.onChange = on_server_select
 ```
 
-### 19.6 UI.Text as Live Log — Color Coding
+### 23.4.6 UI.Text as Live Log — Color Coding
 
 ```python
 def set_status(message: str, status: str = "info"):
@@ -3464,7 +3464,16 @@ Use `my`→`your_name` in any expression field to read one. To change an existin
 
 **Lifetime: exactly one run.** Reset to nothing on every new trigger — cannot be used as a persistent counter across runs. For state that must survive between runs, use the **Add ID Record** action instead (§25.7, §25.10).
 
-Observed `type` values (undocumented — the site never mentions these, decompile-only): `text`, `file_convertable`, `file_convertable_list` — each with a `forcedType: true/false` flag (locks the type so the expression builder can't silently coerce it).
+Observed `type` values (undocumented — the site never mentions these, decompile-only): `text`, `file_convertable`, `file_convertable_list` — each with a `forcedType: true/false` flag (locks the type so the expression builder can't silently coerce it). `forcedType` is optional — one real sample had it explicitly `true`, a sibling My Value right next to it had it simply absent (defaults falsy).
+
+**Worked example, from a real edited feature — a My Value built by concatenating two values:**
+```
+name: "server"
+type: "text"
+forcedType: true
+value: [message]→jumpUrl + [message]→authorUsername   (no separator between them, just demonstrating concatenation is legal)
+```
+Confirms two new values not seen elsewhere in this doc: **`message`→`jumpUrl`** (a direct link to the triggering message on Discord) and **`message`→`authorUsername`** (the sender's username — distinct from `user`→`name`, though likely the same underlying string; use whichever the picker offers under `message` vs `user` in context). Also confirms a My Value's `value` can freely mix multiple value-pulls with no plain text between them, same as any other expression field.
 
 ### 25.7 Conditions (concept confirmed against docs; catalog reverse-engineered — not published as a list anywhere)
 
@@ -3482,7 +3491,7 @@ The detailed inspection after filters. Conditions live inside a **condition coll
 
 Grouped by parent. `<expr>` = expression field. `[...]` = list input. Meanings below: inferred from identifier + arg shape + observed values (docs never enumerate these) — logic extension, not confirmed wording. Format: `id(args)` — meaning.
 
-Grouped by parent. `<expr>` = expression field. `[...]` = list input. Meanings below: inferred from identifier + arg shape + observed values (docs never enumerate these) — logic extension, not confirmed wording. Format: `id(args)` — meaning.
+**One confirmed real UI label, as a data point for how trustworthy the inferred meanings below are:** a screenshot of a live condition collection showed a condition chip literally reading **"Word Blacklist"** (Title Case, with a space) attached to a `message`-parent condition — this is the `wordBlacklist` identifier below, confirming the UI renders these camelCase identifiers as spaced-out Title Case labels rather than anything more cryptic. Every other identifier in this subsection is inferred the same way (name + arg shape + observed values), not read off a label directly, but this one data point is why that inference method is trusted throughout §25.7 and §25.10.
 
 **`message`**
 - `contains(message, ANY|ALL, texts[], caseSens, wholeWord)` — msg text has any/all listed strings
@@ -3491,7 +3500,7 @@ Grouped by parent. `<expr>` = expression field. `[...]` = list input. Meanings b
 - `isNotExactly(message, <expr>)` — inverse of exactMatch
 - `startsWith/endsWith(message, <expr>, caseSens)` — msg content prefix/suffix check
 - `regexMatch(message, match, pattern, caseSens)` — msg content vs regex
-- `wordWhitelist/wordBlacklist(message, words[], caseSens)` — whole-word contains/excludes, unlike `contains` (substring)
+- `wordWhitelist/wordBlacklist(message, words[], caseSens)` — whole-word contains/excludes, unlike `contains` (substring). UI label for the blacklist variant confirmed as **"Word Blacklist"** — see note above.
 - `messageLength(message, comparator, number)` — char count vs number
 - `isAllCaps(message)` — content all uppercase
 - `mentionsMe(message)` — @-mentions your account
@@ -3565,11 +3574,57 @@ A text-field block that gets replaced with real data when the feature runs. Buil
 
 Gotchas: everything resolves to **text** once combined into a field (numbers included) — except **files** (avatars, attachments), which are handed over as real file objects only when a value is placed alone in a dedicated File input.
 
-**Functions observed in community scripts (undocumented anywhere official — caveat: these scripts were shared as-is, not confirmed working, but the JSON shape is internally consistent with everything else confirmed in this doc):**
+**Full function catalog — confirmed directly from a screenshot walkthrough of the live "Add Function" dropdown, same confidence tier as §25.18's Values catalog.** Grouped by the category header the UI itself groups them under. Descriptions paraphrased from the UI's own tooltip text, not verbatim.
 
+**`network`**
+- `httpRequest(...)` — sends an HTTP request and returns the response; if the response is JSON it's auto-parsed, otherwise returned as plain text. Simpler than `httpRequestV2` when you just want the body and don't need status/header details.
+- `httpRequestV2(method, url, arg3, arg4, arg5)` — sends an HTTP request and always returns a text summary of what happened (status code, headers, body, and any error) even when the request fails. Meant to be saved into a My Value and read piece-by-piece with `parseHttpResponse` rather than used inline. Confirmed 5 argument slots from decoded samples; only `method` and `url` have been seen populated, the other 3 (headers/body/something else) remain unconfirmed content, not confirmed absent (§25.14's own "not found yet" framing applies here too).
+- `parseHttpResponse(httpRequestV2_result, path)` — reads one specific piece out of a saved `httpRequestV2` result: the status code, an error message, a header, or a value from the body via dot-path (e.g. `body.user.name`, or `body.user.0.name` for array indexing — confirmed numeric-index dot-path syntax, an upgrade on this doc's earlier assumption that only object-key paths worked).
+
+**`math`** (previously entirely undocumented in this doc)
+- `randomNumber(min, max)` — random whole number, inclusive on both ends.
+- `len(list)` — number of elements in a list.
+- `add`, `subtract`, `multiply`, `divide` — basic arithmetic on two numbers; `divide` returns nothing (not an error, not infinity) on divide-by-zero.
+- `round(number, decimalPlaces)` — rounds to a chosen number of decimal places.
+
+**`text`** (previously only `upper`/`default`/`findBetweenText` were confirmed — this closes most of that gap)
+- `randomText(...)` — randomly picks one of several provided text options.
+- `maxText(text, maxLength)` — truncates text and appends `...` if it exceeds a length.
+- `findBeforeText(text, marker)` / `findAfterText(text, marker)` — everything before/after the first occurrence of a marker; returns nothing if the marker never appears. Simpler siblings of `findBetweenText` for a one-sided cut.
 - `findBetweenText(prefix_parts[], haystack_parts[], suffix_parts[])` — extracts the substring between a prefix and suffix found inside a haystack value; seen used to pull a prize name out of `Congratulations @you! You won the **PRIZE**!` by giving `"Congratulations "`+mention as prefix, `message`→`content` as haystack, `"**!"` as suffix.
-- `httpRequestV2(method, url, arg3, arg4, arg5)` — **makes a real HTTP request from a no-code expression.** Confirmed 5 argument slots; only `method` (e.g. `"GET"`) and `url` were populated in the sample, the other 3 were empty strings — likely headers/body/something else, unconfirmed. This is the no-code equivalent of `aiohttp`/`requests` in NightyScript (§10.2).
-- `parseHttpResponse(httpRequestV2_call, dotPath)` — takes the result of an `httpRequestV2` call (nested as the first arg) and a dot-path string (e.g. `"body.solana.usd"`) to pull one value out of the parsed JSON response. Together, `httpRequestV2` + `parseHttpResponse` let a Custom Feature call a REST API and drop a live value straight into a message — no NightyScript required. Real example: a price-checker feature calling `https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd` and extracting `body.solana.usd` into an `edit` action's text.
+- `upper` / `lower` — full-string case conversion.
+- `capitalize` — first letter capital, rest lowercase.
+- `trim` — strips leading/trailing whitespace.
+- `replace(text, find, replaceWith)` — global find-and-replace, every occurrence.
+- `repeat(text, count)` — repeats a string.
+- `reverse(text)` — reverses character order.
+- `substring(text, start, end)` — character-position slice, 0-indexed.
+- `length(text)` — character count.
+- `padLeft(text, targetLength, padChar)` / `padRight(...)` — pads to a target length.
+- `regexExtract(text, pattern)` — first regex match, or nothing if no match.
+- `regexReplace(text, pattern, replaceWith)` — replaces every regex match.
+
+**`time`**
+- `timestamp(secondsFromNow)` — a Discord auto-localizing timestamp (renders in each viewer's own timezone, can count up/down live) pointing N seconds from now.
+- `unixNow()` — current Unix time in seconds.
+- `formatDuration(seconds)` — formats a number of seconds into a human string (the visible fragment of its tooltip showed an example ending `"...30m 15s"`) — exact format string unconfirmed beyond that fragment.
+
+**`logic`**
+- `ifEquals(a, b, ifTrue, ifFalse)` — ternary: compares two values, returns one result or the other. The closest thing to conditional branching available inside an expression.
+- `ifContains(text, search, ifTrue, ifFalse)` — same ternary shape, but the condition is a substring check instead of equality.
+- `default(value, fallback)` — returns `fallback` if `value` is empty, otherwise `value` itself. (Already referenced elsewhere in this doc from earlier partial confirmation; now confirmed as belonging to the `logic` category.)
+
+Neither `ifEquals` nor `ifContains` is a general boolean `and`/`or` combinator — they each take exactly one condition and produce one of two fixed results. Combining two independent boolean facts into one value (e.g. "is this a proxy OR a hosting IP") would need nesting one `ifEquals`/`ifContains` inside another's `ifTrue`/`ifFalse` slot as a workaround — untested, but structurally the only path available with what's confirmed here. Treat the "boolean-combine function" gap in §25.14 as **narrowed, not closed**: a workaround exists, no direct primitive does.
+
+**`encoding`**
+- `getJsonValue(json, path)` — reads one value out of arbitrary JSON by dot-path, supporting numeric array indices (`user.name`, `users.0.name`). Overlaps with `parseHttpResponse` but works on any JSON value, not just an `httpRequestV2` result — e.g. JSON built or stored elsewhere in the feature.
+- `appendJsonValue(...)` — tooltip text observed **identical** to `getJsonValue`'s in the live UI (a likely copy-paste labeling bug on Nighty's side, or the tooltip simply hasn't been written yet) — the name strongly implies it *writes* a value into JSON rather than reading one, but that's inference from the name, not from the (unhelpful) tooltip. Flagged as a genuine unknown, not guessed at further.
+- `readFile(path)` — reads a file's contents as text.
+- `base64Encode(text)` / `base64Decode(text)` — standard Base64 round-trip; explicitly labeled "not encryption" in its own tooltip. `base64Decode` returns nothing on invalid input rather than erroring. **This closes the "Base64 / generic string-encode function" gap in §25.14** — a token/ID-encoder-style tool is portable now.
+- `urlEncode(text)` — percent-encodes text for safe use inside a URL (spaces, special characters).
+
+**`storage`**
+- `set(key, value)` / `get(key)` — store and retrieve a variable "in the cache." Scope and lifetime (per-run like My Values, §25.6, or persistent like Add ID Record, §25.7) is **unconfirmed** — the tooltip text alone doesn't say, and this doc has no decoded sample using either function yet. Don't assume persistence across runs without testing.
 
 ### 25.10 Actions (reverse-engineered — not published as a list anywhere)
 
@@ -3640,18 +3695,25 @@ Same catalog format as above. `actionRef` = named result later actions below it 
 
 **`sendWebhookMessage` embed object — full shape (undocumented, beats `forwardEmbedMethod`'s limits):**
 
-Confirmed against a real feature exported twice — before and after editing in the live UI:
+**The embed builder itself is opt-in per component — confirmed from a screenshot of the live UI.** Under the message-content field sits a row of buttons: **Add Title**, **Add Description**, **Add ThumbnailUrl**, **Add ImageUrl**, **Add Author**, **Add Footer**, **Add Fields**. Each is a separate toggle — clicking one is what actually adds that key to the embed object. This is *why* `title`/`description` came back absent in one real sample and present in another (§ below): it's not a default-vs-edited distinction, it's simply whether that button was ever clicked. Don't emit a key you don't intend to use — the UI itself never would either.
+
+Once added, a component starts with its own placeholder-as-value: the live preview shows ghost text (`"Author Name"`, `"Title"`, `"Footer Text"`, an empty-field "Add Field" prompt inside Fields) that becomes the *actual saved value* if you never type over it — confirmed twice independently, both times the untouched `footer.text` came back as the literal string `"Footer Text"` in the exported JSON, not `""`. Treat every component's placeholder as a real default, not just a UI hint.
+
+Shape once every component has been added (confirmed against a real feature exported twice — before and after editing in the live UI):
 
 ```
 {
+  title: "Title", description: "Description",
   imageUrl: "", thumbnailUrl: "",
-  author: { name: "", iconUrl: "" },
+  author: { name: "Author Name", iconUrl: "" },
   footer: { text: "Footer Text" },
   fields: []
 }
 ```
 
-Corrections from the first pass at this shape: `title` and `description` are **absent entirely** when unset — not present as `""` like the rest — so don't emit those two keys unless you have real content for them. `author` needs `iconUrl` alongside `name`, not just `name`. `footer.text` defaulting to the literal `"Footer Text"` is now confirmed twice (two independent samples, unedited both times).
+`title`/`description` are omitted from this shape entirely — not present as `""` — unless "Add Title"/"Add Description" was actually clicked (opt-in mechanism above). Once clicked, their untouched placeholder-as-value follows the same rule as `footer.text`: literal `"Title"` and `"Description"`, Title Case, matching every other confirmed placeholder-default in this doc (`"Footer Text"`, `"Author Name"`, `"New Field"`) — no default seen anywhere has been in all-caps. `author` needs `iconUrl` alongside `name`, not just `name`, once "Add Author" is clicked.
+
+**Every field inside the embed object is a plain static string — none of them are expression-capable.** `title`, `description`, `author.name`, `author.iconUrl`, `footer.text`, `fields[].name`, `fields[].value` are all confirmed as raw strings in every sample decoded this session, never as `{"type": "expression_input", ...}`. Only `sendWebhookMessage`'s *second* argument (the plain message content, outside the embed) supports values/mentions/functions. Practical effect: you cannot put a live user mention, message content, or server name **inside** the embed itself — that dynamic content has to live in the message text above the embed. Design embeds as static, descriptive framing (title/description/footer explaining *what kind* of thing happened) and put the actual dynamic details in the message content field.
 
 **Confirmed default for a freshly-added, untouched field** (same value seen twice, once in the very first decoded example and once here): `{"name": "New Field", "value": "Your text here", "inline": false}`. Build a field this way if you want a blank one ready to edit — don't invent other placeholder text for it.
 
@@ -3698,33 +3760,38 @@ Nighty's own UI defaults every new feature to `safeMode: true` — build it, con
 
 When a feature is generated as raw JSON instead (a direct-write to `custom_features.json`, or an import/export blob) for this user specifically: default `safeMode: false`. Confirmed preference — always write it `false` unless told otherwise, don't ask.
 
-### 25.14 What Custom Features would need to fully absorb `bunny_tools.py`
+### 25.14 What Custom Features would need to absorb a typical multi-tool NightyScript
 
-Not a portability verdict — a **gap list**: the specific missing actions/conditions/events/functions that would have to exist in the catalog before every module in `bunny_tools.py` could be rebuilt as a no-code feature instead of a script. Derived by walking each module and asking "what one primitive is missing here."
+Not a portability verdict — a **gap list**: primitives *not found among everything decoded/screenshotted so far* that a *typical* consolidated NightyScript utility (the kind that bundles a dozen-plus unrelated commands — bulk-delete, a voice-protection module, a network speed test, ID/token encoding, an IP lookup, a text stylizer, a data-backup tool, a help menu, network diagnostics, an away/AFK auto-reply, a remote-control panel, a hardware-specs reporter, an internal-config editor, a latency checker, a startup/autostart configurator, a Rich Presence value registrar) would need in order to be rebuilt entirely as no-code features instead of Python. A generalizable checklist for evaluating *any* NightyScript against the no-code catalog, not specific to one person's script.
 
-| Missing primitive | Category | Blocks | Notes |
+**Read every "not found" below as exactly that — not found yet, not proven absent.** §25.18 already overturned one row in an earlier pass of this table (hardware/system values, corrected below) simply because a screenshot went somewhere this doc's decoded JSON samples hadn't. The catalog in this section keeps growing every time more of the live UI gets seen; treat every gap here as "no evidence for it in what's been checked," never as a confirmed ceiling on what Custom Features can do.
+
+| Candidate gap | Category | Would block | Notes — what's actually been checked |
 |---|---|---|---|
-| Command-argument parsing (`!clear 50` → `amount=50`) | Event/trigger | `clear` | Custom Features only pattern-match message *content*, there's no equivalent to a NightyScript command's typed parameters. Biggest structural gap — affects any tool that takes a user-supplied value, not just `clear`. |
-| Voice-channel actions (move member, server-mute/deafen toggle) | Action | `godmode` | Zero voice actions exist in the catalog (§25.10) — no `member.move_to()` equivalent at all. |
-| Voice-state-change event | Event | `godmode`, `vc_monitor` | Only `message.newMessage`, `message.messageDelete`, `global.repeatAction` are confirmed (§25.2). A join/leave/mute voice event is plausible but unconfirmed. |
-| "List channel members" value | Value | `vc_monitor` | No expression value returns a live member list for a voice channel. |
-| Raw socket / byte-timing primitive | Action | `speedtest` | Nothing measures throughput; `httpRequestV2` does a request but exposes no timing/size data. |
-| Base64 / generic string-encode function | Function | `halftoken` | Confirmed functions (§25.9) are `upper`, `default`, `findBetweenText`, `httpRequestV2`, `parseHttpResponse` — no encode/hash family. |
-| Boolean-combine function (`a or b`, `a and b`) inside an expression | Function | `ip` (IP Lookup) | Needed to compute `is_proxy = proxy or hosting` from two `parseHttpResponse` pulls into one value — `numberComparison`/`textComparison` (§25.7) are conditions, not expression-producing functions. |
-| Per-character string transform / lookup-table function | Function | `font` | Only `upper` exists; small-caps remap needs a full charset substitution. |
-| Filesystem archive (zip) action | Action | `backup` | `saveAsJson`/`appendToFile` (§25.10) write one file each, no archive/compress action. |
-| System/hardware introspection value | Value | `specs` | No value surfaces CPU/RAM/disk info; `pcIdleCheck` (§25.7) is the only host-machine condition that exists. |
-| Internal Nighty config-write action | Action | `widget` | `editMyVar` only touches per-run My Values (§25.6), not the app's own settings (e.g. `updateConfigData` equivalent). |
-| Latency-measurement primitive | Value | `ping` | No round-trip-time value for Discord or Nighty itself. |
-| OS-level control (registry autostart, tray, window resize, launch external .exe like AnyDesk/Spotify) | Action | `starter`, `remote` (partially) | Entirely outside the Discord-event model — would need something like a generic "run program" action, which doesn't exist. `schedulePcShutdown`/`Sleep` (§25.10) are the one OS-control exception that already works. |
-| Rich Presence dynamic-value registration | Action | `dynamic_values` | `addDRPCValue` (§16) is a NightyScript-only global; no Custom Feature action registers into RPC templates. |
-| Discoverable command/help listing | N/A | `help` | Conceptually doesn't apply — Custom Features have no command registry to list. |
+| ~~Command-argument parsing~~ (`!clear 50` → `amount=50`) | Event/trigger | A bulk-message-delete command taking a count | **Narrowed, not open.** §25.9's `text` category confirms `regexExtract(text, pattern)` — a condition/action could run `regexExtract` on `message`→`content` with a pattern like `!clear (\d+)` to pull the number out, then feed that into `purgeMessages`'s count. Untested end-to-end, but a real primitive now exists where this table previously said none did. |
+| Voice-channel actions (move member, server-mute/deafen toggle) | Action | A voice-protection ("anti-nuke") module; a voice-channel member-list monitor | No voice actions found in the confirmed catalog (§25.10) — but that catalog was built from one test feature's action list (§25.10's own caveat) plus a handful of community samples, none of which happened to exercise voice actions. Absence from those specific sources, not a confirmed absence from the engine. |
+| Voice-state-change event | Event | Same as above | Only `message.newMessage`, `message.messageDelete`, `global.repeatAction` are confirmed (§25.2) — from samples that happened to use those three. A join/leave/mute voice event is plausible and simply hasn't shown up in a decoded sample yet. |
+| "List channel members" value | Value | A voice-channel member-list monitor | Not found among the values enumerated in §25.18 (which is itself scroll-limited for `channel`/`server_channel` — see that section's caveat). |
+| Raw socket / byte-timing primitive | Action | A network speed test | Nothing seen measures throughput directly; `httpRequestV2` does a request but no timing/size value has turned up alongside it. |
+| ~~Base64 / generic string-encode function~~ | Function | An ID/token encoder utility | **Closed.** §25.9's `encoding` category confirms `base64Encode`/`base64Decode` directly. |
+| Boolean-combine function (`a or b`, `a and b`) inside an expression | Function | An IP-geolocation lookup that needs to derive one flag from two API fields | **Narrowed, not closed** — see §25.9's `logic` category: no direct `or`/`and`, but `ifEquals`/`ifContains` nested inside each other's true/false slot is a plausible (untested) workaround for combining two conditions into one value. |
+| ~~Per-character string transform / lookup-table function~~ | Function | A text stylizer (e.g. small-caps converter) | **Narrowed, not open.** §25.9's `text` category adds `replace`/`regexReplace` alongside `upper`/`lower`/`capitalize` — a full charset remap (26 letters → 26 stylized glyphs) is achievable by chaining `replace` once per character, laborious but real, versus this table's earlier claim that nothing beyond `upper` existed. |
+| Filesystem archive (zip) action | Action | A data-backup tool | `saveAsJson`/`appendToFile` (§25.10) write one file each; no archive/compress action has appeared in any sample. `readFile` (§25.9, `encoding`) confirms reading a file back is possible, which wasn't previously documented either — still no archive/zip primitive though. |
+| Internal Nighty config-write action | Action | Anything that edits Nighty's own app settings from within a feature | `editMyVar` only touches per-run My Values (§25.6), not the app's own settings — no `updateConfigData`-style action has turned up, though §25.18's `global` values show the *reading* side (pcUsername, activeWindow, etc.) is much richer than this doc first assumed. |
+| Latency-measurement primitive | Value | A ping/latency checker | No round-trip-time value has appeared among what's been checked, including the full §25.18 walkthrough of `global`. |
+| OS-level control (registry autostart, tray, window resize, launch an arbitrary external .exe) | Action | A startup/autostart configurator; a remote-control panel | Nothing resembling a generic "run program" action has appeared. `schedulePcShutdown`/`Sleep` (§25.10) are the one confirmed OS-control exception, so *some* OS actions clearly do exist in the model — this row is "not found," explicitly not "structurally impossible." |
+| Rich Presence dynamic-value registration | Action | A Rich Presence value registrar | `addDRPCValue` (§16) is a NightyScript-only global; nothing playing the same role has appeared on the Custom Feature side. |
+| Discoverable command/help listing | N/A | A help-menu command | Custom Features have no command registry in anything seen so far — this one's closer to a genuine conceptual mismatch (there's no command list *to* enumerate) than a missing primitive. |
 
-**Read on this:** the list splits into two different kinds of gap. `httpRequestV2`/`parseHttpResponse`/`wait` (all already confirmed, §25.9-25.10) mean anything that's "one HTTP call + text substitution" is *close* — `ip`/`checkhost` mostly just need the boolean-combine function above. Everything else on the list (voice actions, OS control, filesystem archives, hardware/latency readouts, command arguments) is a structural gap in the event/action model itself, not a missing function — no amount of expression cleverness gets there without Nighty actually adding new actions.
+~~System/hardware introspection value~~ — **corrected, not a gap.** An earlier pass of this table claimed no value surfaces CPU/RAM/disk info. §25.18's full walkthrough of `global` found `cpuPercent`, `gpuPercent`, `ramPercent`, `ramUsedGb`, `ramTotalGb`, `diskFreeGb`, `diskFreePercent`, `batteryPercent`, `batteryPlugged`, `uptimeSeconds`. Left in the table, struck through, specifically as a reminder of how fast a "not found" row can flip once more of the UI gets checked — the exact mistake this section's "not found yet" framing exists to prevent repeating.
+
+**Read on this:** after the full §25.9 function catalog came in, three of this table's original rows flipped from "gap" to "closed" or "narrowed" (struck through above) — base64 encoding exists outright, and both the command-argument-parsing and per-character-string-transform gaps have real (if untested) workarounds via `regexExtract`/`replace`. What's left looking genuinely structural — voice actions, OS-level program launching, filesystem archives — is a much shorter list than this table started with, and even that's "hasn't been seen" rather than "proven impossible" per §25.14's own framing. Check the live UI (or a fresh decoded sample) before treating any remaining row as settled; this table has already been wrong three times in one sitting.
+
+**How to run this comparison on any real script:** list its distinct commands/modules, then for each one ask "does it (a) only read/act on things already covered by a confirmed value or action (§25.2, §25.10), (b) take a user-supplied argument beyond a fixed trigger phrase, (c) touch voice state, the filesystem beyond one file, OS-level resources, or hardware, or (d) need real control flow (loops, computed booleans, per-character string logic)?" — (a) alone means fully portable, any of (b)-(d) means partial-at-best or not portable, using the gap categories above to say specifically why.
 
 ### 25.15 Worked (untested) example — IP Lookup and Check-Host as Custom Features
 
-Attempted builds for the two `bunny_tools.py` modules marked **Partial** in §25.14, to see how far `httpRequestV2`/`parseHttpResponse`/`findBetweenText` actually stretch. Both ship with `safeMode: true` — a deliberate exception to the §25.13 default, because these lean on two behaviors that are **assumed, not confirmed**:
+Attempted builds for the two tool-kinds marked **Partial** in §25.14 (an IP-geolocation lookup and a network-diagnostics tool), to see how far `httpRequestV2`/`parseHttpResponse`/`findBetweenText` actually stretch. Both ship with `safeMode: true` — a deliberate exception to the §25.13 default, because these lean on two behaviors that are **assumed, not confirmed**:
 
 1. **Empty `suffix` in `findBetweenText` means "to the end of the string."** Every confirmed sample used a real suffix (`"**!"`). Extracting an argument off the end of a command like `.ip 1.2.3.4` needs prefix `.ip `, haystack `message`→`content`, suffix `[]` — untested.
 2. **An arg-group can mix plain text with a nested function call**, e.g. building a URL as `"http://ip-api.com/json/" + <extracted IP> + "?fields=..."` inside `httpRequestV2`'s URL slot. Every confirmed sample had exactly one text part per arg-group; nesting a `findBetweenText` call inside one alongside literal text is structurally consistent but never directly observed.
@@ -3734,3 +3801,63 @@ Attempted builds for the two `bunny_tools.py` modules marked **Partial** in §25
 **Check-Host**: `.checkhost <address>` → `httpRequestV2` GET to `check-host.net/check-ping`, pulls `request_id` via `parseHttpResponse`, replies with a link to `check-host.net/check-report/<request_id>` for the user to open manually. This is a deliberately reduced version: check-host's real per-node results come back keyed by dynamic node hostnames (`node1.check-host.net`, ...), which `parseHttpResponse`'s fixed dot-path can't address — so the automatic pass/fail parsing the original script did is dropped entirely, only the fixed-name `request_id` field survives the round trip. The `check-host.net` response schema itself (field names, whether `permanent_link` exists) was recalled from memory, not verified live — if the reply comes back wrong or empty, that's the first thing to check.
 
 Both need real-world testing before any of this gets promoted from "assumed" to "confirmed" elsewhere in this doc.
+
+### 25.16 Confirmed mode-string / enum values, by option
+
+Throughout §25.5-25.10 several args are written as `"x"|other` — a literal value confirmed from a real sample, with unknown siblings. Collected here in one place: every mode-string actually seen across every decoded sample this session, grouped by which option it belongs to. Where a full enum is already known it's marked closed; everything else is still `|other` — a floor, not a ceiling.
+
+| Option (action/condition) | Confirmed values seen | Closed? |
+|---|---|---|
+| Notification level — `showMessageNotification`, `showNotification`, `showToastNotification` (§25.10) | `"info"`, `"success"` | No — `"error"`/`"warning"` never observed but plausible |
+| Text-match mode — `contains`, `doesNotContain` (§25.7) | `"ANY of the texts"`, `"ALL of the texts"` | Likely closed — only two modes make sense for a multi-text match |
+| Numeric/length comparator — `messageLength`, `pcIdleCheck` (§25.7) | `"less than"` | No — an "at least"-style sibling almost certainly exists (seen as a distinct string on `componentCount`, below) |
+| Equality comparator — `textComparison` (§25.7) | `"is exactly"` | No |
+| Equality comparator — `numberComparison` (§25.7) | `"equals"` | No — note this is a *different* string from `textComparison`'s, despite both meaning "=" |
+| Component-count comparator — `componentCount` (§25.7) | `"at least"` | No |
+| Existence comparator — `componentExists` (§25.7) | `"does not exist"` | No — an "exists" counterpart is a near-certainty |
+| Generic pattern-match mode — `regexMatch`, `nameRegexMatch`, `activeWindowCheck`, `componentMatches` (§25.7) | `"match"` (regex-family), `"contains"` (window/component-family) | No |
+| `customFeatureState` mode (§25.7) | `"continue when enabled"`, `"continue when disabled"` | Likely closed — binary by nature |
+| `stopFeature` mode (§25.10) | `"exact match"` | No |
+| `hasButton`/`hasSelectOption` multi-match mode (§25.7) | `"any"` | No — an "all" counterpart is likely, mirroring the `contains` ANY/ALL pattern above |
+| `roleIdCheck`/`roleNameCheck` mode (§25.7) | `"Has role ID"`, `"Has role name"` respectively | No — these read as full UI labels (Title Case, spaces) rather than terse mode tokens, consistent with the `"Word Blacklist"` chip label confirmed in §25.7's screenshot; a "Does not have..." counterpart is likely |
+| `channelTypeIs` type list (§25.7) | 12 values, fully enumerated in §25.7 | **Yes** |
+| `myStatusIs` status list (§25.7) | 4 values, fully enumerated in §25.7 | **Yes** |
+| Custom-parameter `type` (§25.3) | `message`, `channel`, `server_channel`, `guild`, `member` — from the live dropdown screenshot | **Yes** (5, confirmed via UI) |
+| `fetchAt` availability gate (§25.3) | `0`, `1`, `2` | **Yes** (3, confirmed via site + UI) |
+| Embed default field values (§25.10) | `footer.text` defaults to `"Footer Text"`; a fresh field defaults to `{"name": "New Field", "value": "Your text here"}` | **Yes** (defaults, not an enum, but same "confirmed literal" spirit) |
+
+Practical rule of thumb from this table: **don't invent a sibling string and expect it to work.** Where a comparator or mode has only one confirmed value, the safest move when building a feature is to pick that exact string in the UI's own dropdown rather than guessing at a plausible-sounding alternative in raw JSON — the dropdown is the ground truth this table is chasing, not the other way around.
+
+### 25.17 Who writes the content — division of labor when building a feature for this user
+
+Confirmed workflow rule, same category as §25.13: when generating a Custom Feature JSON for this user, **compose real embed and message content — don't leave it as a `FILL ME` placeholder.** Write an actual title, description, footer, field names/values, and message text that fit the feature's purpose, using the confirmed patterns in §25.10 (embed = static strings, no expressions; dynamic content — mentions, message text, server name — goes in the outer message-content field, not inside the embed).
+
+The user's role in this loop is supplying **screenshots of the live UI** — those are the ground-truth reference this whole section (§25) is built from, and they're the user's contribution to check assumptions against, not something they're expected to also write copy for. Placeholder text (`FILL ME`, empty fields) is appropriate only for a genuine fill-in-the-blank *template* meant to be edited later (like the kitchen-sink reference in §25.15) — not for a feature built to answer a specific, real request.
+
+### 25.18 Confirmed Values catalog — every value seen in the live expression-builder dropdown
+
+The single highest-confidence source in this whole section: a direct screenshot walkthrough of the "Add Value" search dropdown inside the Expression Builder, scrolled through every parameter category. Unlike the reverse-engineered condition/action catalogs (§25.5, 25.7, 25.10 — inferred from decoded JSON), this is the UI's own value picker, read directly. Format: `parameter`→`value` — one row per confirmed entry, grouped by parameter. Where a category's list was cut off mid-scroll in the source screenshots (only true for `channel`/`server_channel`), that's noted — treat those two as a known-incomplete floor, everything else here is a complete read of what the dropdown showed for that parameter.
+
+**`message`** (the triggering message itself — see §25.2 for how this differs from `message_before_edit`/`message_replied_to`, which are separate parameters carrying the *same* value list, just pointed at a different message):
+`content`, `id`, `authorUsername`, `authorDisplayname`, `authorId`, `channelId`, `guildId`, `embedTitle`, `embedDescription`, `jumpUrl` (direct link to the message — confirmed independently in §25.6's My Values example too), `attachmentUrl`, `repliedContent` (the text of the message being replied to, read directly off `message` — an alternative to fetching `message_replied_to` as its own reference when you only need its text), `componentText`, `buttonCount`, `componentOutline`.
+
+**`user`** (the general Discord account — §25.2's user-vs-member distinction):
+`mention`, `id`, `name`, `displayName`, `globalName` (Discord's newer global display name, distinct from a per-server nickname), `avatarUrl`, `createdAt`.
+
+**`member`** (that user, inside one specific server):
+`nick`, `guildName`, `guildId`, `avatarUrl`, `topRole`, `status`, `joinedAt`.
+
+**`channel`** (general — works in servers, DMs, group DMs): `id`, `mention` — list was still scrolling in the source screenshot, likely incomplete.
+
+**`server_channel`** (server-only, adds server-specific fields per §25.2): only `name` was visible before the screenshot moved on — treat as a floor, not a full list.
+
+**`guild`** (`= "server"`, see §25.2):
+`id`, `description`, `memberCount`, `onlineCount`, `textChannelCount`, `vanity`, `iconUrl`, `ownerId`, `vanityCode`, `vanityInviteUrl`.
+
+**`global`** (system/meta — no Discord parameter needed, mirrors the `global`-parent conditions/actions in §25.7/25.10):
+`nighty_data_path`, `pcUsername`, `pcName`, `activeWindow` (same underlying data as the `activeWindowCheck` condition, §25.7 — but readable as a plain value here, not just checkable), `clipboard`, `cpuPercent`, `gpuPercent`, `ramPercent`, `ramUsedGb`, `ramTotalGb`, `diskFreeGb`, `diskFreePercent`, `batteryPercent`, `batteryPlugged`, `uptimeSeconds`, `idleSeconds` (same underlying data as `pcIdleCheck`, §25.7, readable directly here).
+
+**`me`** (your own account, always present on every event):
+`name`, `displayName`, `mention`, `avatarUrl`, `status`, `friendsAmount`, `serversAmount`.
+
+**This corrects a claim in §25.14**: hardware/system introspection is **not** actually missing from the catalog — `global`→`cpuPercent`/`gpuPercent`/`ramPercent`/`ramUsedGb`/`ramTotalGb`/`diskFreeGb`/`diskFreePercent`/`batteryPercent`/`batteryPlugged`/`uptimeSeconds` cover most of what a "hardware specs reporter" tool would need to *display*, even though there's still no single action that formats them into one report the way a NightyScript function might. Read §25.14's hardware-value row with this correction in mind rather than as still-accurate.
